@@ -13,6 +13,8 @@ const CAMINHO = process.env.VERCEL_ENV === 'production' ? 'ping-pong/dados.json'
 const SEM_CACHE = { 'Cache-Control': 'no-store' }
 // varios celulares perguntam a cada 5 s: a mesma instancia responde da memoria por 3 s
 let memoria = null
+// a Vercel comprime a resposta e marca a etiqueta como fraca (W/"..."): o Blob so aceita a forte
+const forte = (etag) => (etag ? etag.replace(/^W\//, '') : null)
 
 async function ler(fresco) {
   if (!fresco && memoria && Date.now() - memoria.em < 3000) return memoria
@@ -22,7 +24,7 @@ async function ler(fresco) {
     memoria.em = Date.now()
     return memoria
   }
-  memoria = { etag: r.blob.etag, texto: await new Response(r.stream).text(), em: Date.now() }
+  memoria = { etag: forte(r.blob.etag), texto: await new Response(r.stream).text(), em: Date.now() }
   return memoria
 }
 
@@ -33,7 +35,7 @@ export async function GET(request) {
   const atual = await ler(false)
   // ainda vazio: o celular comeca do historico que ja vem no app
   if (!atual) return json({ vazio: true }, 404)
-  if (request.headers.get('if-none-match') === atual.etag) return new Response(null, { status: 304, headers: { ETag: atual.etag, ...SEM_CACHE } })
+  if (forte(request.headers.get('if-none-match')) === atual.etag) return new Response(null, { status: 304, headers: { ETag: atual.etag, ...SEM_CACHE } })
   return new Response(atual.texto, { headers: { 'Content-Type': 'application/json', ETag: atual.etag, ...SEM_CACHE } })
 }
 
@@ -47,7 +49,7 @@ export async function PUT(request) {
   }
   if (texto.length > 2_000_000 || !Array.isArray(d?.jogadores) || !Array.isArray(d?.plays) || !Array.isArray(d?.partidas)) return json({ erro: 'arquivo invalido' }, 400)
 
-  const base = request.headers.get('if-match')
+  const base = forte(request.headers.get('if-match'))
   try {
     // sem etiqueta = o primeiro a gravar; so passa se o arquivo ainda nao existe
     if (!base && (await ler(true))) throw new BlobPreconditionFailedError()
@@ -58,7 +60,7 @@ export async function PUT(request) {
       contentType: 'application/json',
       ...(base ? { ifMatch: base } : {}),
     })
-    memoria = { etag: r.etag, texto, em: Date.now() }
+    memoria = { etag: forte(r.etag), texto, em: Date.now() }
     return json({ etag: r.etag }, 200, r.etag)
   } catch (erro) {
     if (!(erro instanceof BlobPreconditionFailedError)) throw erro
