@@ -428,6 +428,12 @@ function PlayAberto({ play, onToast, onVoltar }: { play: Play; onToast: (m: stri
             setLancando(null)
             onToast(`${nome(a > b ? lancando.a : lancando.b)} venceu ${Math.max(a, b)}x${Math.min(a, b)} ✅`)
           }}
+          onDesfazer={() => {
+            if (!confirm(`Desfazer o placar de ${nome(lancando.a)} × ${nome(lancando.b)}? A partida volta para a fila.`)) return
+            salvarPartidas([{ ...lancando, placar_a: null, placar_b: null, sets: null, mesa: null, iniciada_em: null, terminada_em: null }], { desfazer: true })
+            setLancando(null)
+            onToast('Placar desfeito: a partida voltou para a fila ↩️')
+          }}
         />
       )}
       {entraSai && <EntraSai play={play} partidas={partidas} onClose={() => setEntraSai(false)} onToast={onToast} />}
@@ -452,7 +458,7 @@ function PlayAberto({ play, onToast, onVoltar }: { play: Play; onToast: (m: stri
  * 11x9, ou o deuce digitado). O placar da partida (3x1) sai dos sets, e os
  * pontos de cada set entram na forca.
  */
-function LancarPlacar({ play, partida, onClose, onSalvar }: { play: Play; partida: Partida; onClose: () => void; onSalvar: (sets: [number, number][]) => void }) {
+function LancarPlacar({ play, partida, onClose, onSalvar, onDesfazer }: { play: Play; partida: Partida; onClose: () => void; onSalvar: (sets: [number, number][]) => void; onDesfazer: () => void }) {
   const { nome } = useStore()
   const [sets, setSets] = useState<[number, number][]>(partida.sets ?? [])
   const [quem, setQuem] = useState<'a' | 'b' | null>(null)
@@ -540,6 +546,9 @@ function LancarPlacar({ play, partida, onClose, onSalvar }: { play: Play; partid
           <p className="tiny muted" style={{ margin: 0 }}>
             Melhor de {play.melhor_de}: a partida fecha quando alguém fizer {alvo} sets. Os pontos de cada set entram na força.
           </p>
+        )}
+        {jogada(partida) && (
+          <button className="btn ghost block" onClick={onDesfazer}>↩️ Desfazer este placar (a partida volta para a fila)</button>
         )}
       </div>
     </Modal>

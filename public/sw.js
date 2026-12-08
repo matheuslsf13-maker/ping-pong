@@ -1,5 +1,5 @@
 /* Service worker simples: guarda a "casca" do app para abrir sem sinal.
-   Os dados moram no localStorage do celular (nunca passam por aqui). */
+   O banco (/api/dados) nunca passa por aqui: sempre a rede. */
 // a versao vem da URL de registro (sw.js?v=...), entao cada publicacao usa um
 // cache novo e os arquivos da versao anterior sao apagados
 const VERSAO = new URL(self.location.href).searchParams.get('v') || 'dev'
@@ -28,6 +28,7 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return
   const url = new URL(req.url)
   if (url.origin !== self.location.origin) return // fontes de fora: sempre rede
+  if (url.pathname.includes('/api/')) return // o banco: guardar aqui mostraria placar velho
 
   // navegacao: tenta a rede, cai para o cache quando esta sem sinal
   if (req.mode === 'navigate') {

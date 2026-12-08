@@ -1,16 +1,17 @@
 import historico from '../historico.json'
-import type { Dados, Jogador, Partida, Play } from '../lib/tipos'
+import { jogada, type Dados, type Jogador, type Partida, type Play } from '../lib/tipos'
 
 /**
- * Sem banco e sem login: tudo fica no celular de quem anota (localStorage).
- * Na primeira abertura vem o historico do play de 11/10/2026 (a forca de quem
- * ja jogou continua dali). A copia de seguranca e o arquivo do "💾 Cópia".
+ * Cada mudanca e uma Escrita, aplicada por cima do arquivo (api/dados.js). Varios
+ * celulares anotam juntos (dono, 08/12/2026), entao a Escrita nunca desfaz um placar
+ * que outro celular ja lancou: so o "desfazer placar" tira um placar. Sem servidor
+ * (npm run dev) tudo fica neste aparelho, comecando pelo historico de 11/10/2026.
  */
 export type Escrita =
   | { tipo: 'jogador'; jogador: Jogador }
   | { tipo: 'play'; play: Play }
   | { tipo: 'apagarPlay'; playId: string }
-  | { tipo: 'partidas'; partidas: Partida[] }
+  | { tipo: 'partidas'; partidas: Partida[]; desfazer?: boolean }
   | { tipo: 'apagarPartidas'; ids: string[] }
 
 export function aplicar(d: Dados, e: Escrita): Dados {
@@ -21,13 +22,31 @@ export function aplicar(d: Dados, e: Escrita): Dados {
       return { ...d, plays: trocar(d.plays, [e.play]) }
     case 'apagarPlay':
       return { ...d, plays: d.plays.filter((p) => p.id !== e.playId), partidas: d.partidas.filter((p) => p.play_id !== e.playId) }
-    case 'partidas':
-      return { ...d, partidas: trocar(d.partidas, e.partidas) }
+    case 'partidas': {
+      const antes = new Map(d.partidas.map((p) => [p.id, p]))
+      // partida que ja tem placar so muda pelo "corrigir" (mesmo fim) ou pelo "desfazer"
+      const valem = e.partidas.filter((p) => {
+        const s = antes.get(p.id)
+        if (!s || !jogada(s) || e.desfazer) return true
+        return jogada(p) && p.terminada_em === s.terminada_em
+      })
+      return { ...d, partidas: trocar(d.partidas, valem) }
+    }
     case 'apagarPartidas': {
       const fora = new Set(e.ids)
-      return { ...d, partidas: d.partidas.filter((p) => !fora.has(p.id)) }
+      // finalizar ou "foi embora" num celular atrasado nao apaga partida que outro ja lancou
+      return { ...d, partidas: d.partidas.filter((p) => !fora.has(p.id) || jogada(p)) }
     }
   }
+}
+
+/** Placares que a Escrita queria lancar e outro celular ja tinha lancado antes. */
+export function recusadas(d: Dados, e: Escrita): Partida[] {
+  if (e.tipo !== 'partidas' || e.desfazer) return []
+  return e.partidas.filter((p) => {
+    const s = d.partidas.find((x) => x.id === p.id)
+    return !!s && jogada(s) && jogada(p) && p.terminada_em !== s.terminada_em
+  })
 }
 
 function trocar<T extends { id: string }>(lista: T[], novos: T[]): T[] {
@@ -56,15 +75,5 @@ export function gravarDados(d: Dados): boolean {
     return true
   } catch {
     return false
-  }
-}
-
-/** Le o arquivo da copia; null se nao for uma copia deste app. */
-export function lerCopia(texto: string): Dados | null {
-  try {
-    const d = JSON.parse(texto) as Dados
-    return Array.isArray(d.jogadores) && Array.isArray(d.plays) && Array.isArray(d.partidas) ? d : null
-  } catch {
-    return null
   }
 }

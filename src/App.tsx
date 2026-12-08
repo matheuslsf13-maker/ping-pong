@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { AbrirPerfil } from './components/Nome'
-import { baixarOuCompartilhar, Modal, Toast, useToast } from './components/ui'
-import { lerCopia } from './data/banco'
+import { Toast, useToast } from './components/ui'
 import { useStore } from './lib/store'
 import { aplicarTema, temaSalvo, type Tema } from './lib/tema'
-import { hojeISO, jogada, plural } from './lib/tipos'
+import { plural } from './lib/tipos'
 import Jogadores from './pages/Jogadores'
 import PlayPage from './pages/Play'
 import Ranking from './pages/Ranking'
@@ -32,7 +31,7 @@ function abaSalva(): Aba {
 }
 
 export default function App() {
-  const { naoGuarda } = useStore()
+  const { conexao, pendentes, aviso, limparAviso } = useStore()
   const [aba, setAba] = useState<Aba>(abaSalva)
   // a tela nova entra do lado para onde a aba andou
   const [lado, setLado] = useState<'dir' | 'esq' | ''>('')
@@ -43,9 +42,15 @@ export default function App() {
     setAba(nova)
   }
   const [perfil, setPerfil] = useState<string | null>(null)
-  const [copia, setCopia] = useState(false)
   const [tema, setTema] = useState<Tema>(() => temaSalvo())
   const { msg, show } = useToast()
+
+  // placar que outro celular lancou antes: o aviso vem do store
+  useEffect(() => {
+    if (!aviso) return
+    show(aviso)
+    limparAviso()
+  }, [aviso, show, limparAviso])
 
   useEffect(() => {
     try {
@@ -70,7 +75,10 @@ export default function App() {
             <span className="topo-logo" aria-hidden>🏓</span>
             <div className="grow">
               <h1 className="marca-titulo">Ping-Pong</h1>
-              <div className="sub"><span>da galera · 1 contra 1</span></div>
+              <div className="sub">
+                <span>da galera · 1 contra 1</span>
+                {conexao === 'online' && <span className="sync saved"><span className="dot" /> ao vivo</span>}
+              </div>
             </div>
             <button
               className="bt-tema"
@@ -83,14 +91,15 @@ export default function App() {
             >
               {tema === 'escuro' ? '☀️' : '🌙'}
             </button>
-            <button className="btn ghost sm" onClick={() => setCopia(true)}>💾 Cópia</button>
           </div>
         </header>
 
-        {naoGuarda && (
+        {conexao === 'sem-internet' && (
           <div className="banner err">
-            Este navegador não está guardando os dados (aba anônima?). Abra o site numa aba normal, ou salve uma
-            cópia em 💾 antes de fechar.
+            Sem internet agora.{' '}
+            {pendentes > 0
+              ? `${plural(pendentes, 'mudança ficou guardada', 'mudanças ficaram guardadas')} neste celular e ${pendentes === 1 ? 'vai' : 'vão'} sozinha${pendentes === 1 ? '' : 's'} quando o sinal voltar.`
+              : 'O que você lançar fica guardado aqui e vai sozinho quando o sinal voltar.'}
           </div>
         )}
 
@@ -134,54 +143,8 @@ export default function App() {
           ))}
         </nav>
 
-        {copia && <Copia onClose={() => setCopia(false)} onToast={show} />}
         <Toast message={msg} />
       </div>
     </AbrirPerfil.Provider>
-  )
-}
-
-/** Tudo mora neste celular: a copia em arquivo e o seguro (e o jeito de passar para outro celular). */
-function Copia({ onClose, onToast }: { onClose: () => void; onToast: (m: string) => void }) {
-  const { dados, trocarTudo } = useStore()
-  const arquivo = useRef<HTMLInputElement>(null)
-
-  async function salvar() {
-    const nome = `ping-pong-${hojeISO()}.json`
-    const file = new File([JSON.stringify(dados)], nome, { type: 'application/json' })
-    const r = await baixarOuCompartilhar(file, 'Cópia do ping-pong 🏓')
-    onToast(r === 'compartilhou' ? 'Cópia enviada ✅' : 'Cópia baixada ✅')
-  }
-
-  async function abrir(f: File | undefined) {
-    if (!f) return
-    const d = lerCopia(await f.text())
-    if (!d) return onToast('Esse arquivo não é uma cópia do ping-pong')
-    const resumo = `${plural(d.jogadores.length, 'jogador', 'jogadores')} e ${plural(d.partidas.filter(jogada).length, 'partida jogada', 'partidas jogadas')}`
-    if (!confirm(`Trocar tudo o que está neste celular pela cópia (${resumo})?`)) return
-    trocarTudo(d)
-    onClose()
-    onToast('Cópia aberta ✅')
-  }
-
-  return (
-    <Modal title="💾 Cópia de segurança" onClose={onClose}>
-      <div className="stack">
-        <p className="small muted" style={{ margin: 0 }}>
-          Tudo fica guardado neste celular ({plural(dados.jogadores.length, 'jogador', 'jogadores')},{' '}
-          {plural(dados.partidas.filter(jogada).length, 'partida jogada', 'partidas jogadas')}). Salve uma cópia no fim da festa, ou mande no WhatsApp, para não
-          perder se o celular for limpo. Abrir a cópia em outro celular leva tudo para ele.
-        </p>
-        <button className="btn pink block" onClick={() => void salvar()}>📤 Salvar cópia</button>
-        <button className="btn ghost block" onClick={() => arquivo.current?.click()}>📥 Abrir uma cópia</button>
-        <input
-          ref={arquivo} type="file" accept="application/json,.json" hidden
-          onChange={(e) => {
-            void abrir(e.target.files?.[0])
-            e.target.value = ''
-          }}
-        />
-      </div>
-    </Modal>
   )
 }

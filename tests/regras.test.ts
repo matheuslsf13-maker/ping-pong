@@ -183,13 +183,33 @@ test('completar: cria so os confrontos que faltam, continuando a fila', () => {
   assert.ok(novas.every((x) => x.rodada >= 4))
 })
 
-import { lerCopia } from '../src/data/banco'
+import { aplicar, recusadas } from '../src/data/banco'
 import historico from '../src/historico.json'
 
-test('copia: so aceita arquivo com jogadores, plays e partidas', () => {
-  assert.ok(lerCopia(JSON.stringify(historico)))
-  assert.equal(lerCopia('{"jogadores": []}'), null)
-  assert.equal(lerCopia('nao e json'), null)
+test('varios celulares: placar lancado nao some nem e trocado por outro celular atrasado', () => {
+  const d = historico as Dados
+  const p = d.partidas[0]
+  const fila: Partida = { ...p, id: 'nova', placar_a: null, placar_b: null, sets: null, mesa: null, iniciada_em: null, terminada_em: null }
+  const comNova = aplicar(d, { tipo: 'partidas', partidas: [fila] })
+  // celular A lanca 2x0
+  const lancadaA: Partida = { ...fila, placar_a: 2, placar_b: 0, sets: [[11, 3], [11, 4]], terminada_em: '2026-12-08T22:00:00Z' }
+  const depoisA = aplicar(comNova, { tipo: 'partidas', partidas: [lancadaA] })
+  // celular B, sem ter visto, lanca 2x1 para a mesma partida: fica o de A e B e avisado
+  const lancadaB: Partida = { ...fila, placar_a: 1, placar_b: 2, terminada_em: '2026-12-08T22:01:00Z' }
+  assert.deepEqual(recusadas(depoisA, { tipo: 'partidas', partidas: [lancadaB] }).map((x) => x.id), ['nova'])
+  assert.equal(aplicar(depoisA, { tipo: 'partidas', partidas: [lancadaB] }).partidas.find((x) => x.id === 'nova')?.placar_a, 2)
+  // celular atrasado aperta "Partida iniciada" ou "volta para a fila": o placar fica
+  const atrasada = aplicar(depoisA, { tipo: 'partidas', partidas: [{ ...fila, mesa: 1, iniciada_em: '2026-12-08T21:50:00Z' }] })
+  assert.equal(atrasada.partidas.find((x) => x.id === 'nova')?.placar_a, 2)
+  // finalizar num celular atrasado nao apaga a partida jogada
+  assert.ok(aplicar(depoisA, { tipo: 'apagarPartidas', ids: ['nova'] }).partidas.some((x) => x.id === 'nova'))
+  // corrigir (mesmo fim) passa
+  const corrigida = aplicar(depoisA, { tipo: 'partidas', partidas: [{ ...lancadaA, placar_a: 2, placar_b: 1, sets: [[11, 3], [8, 11], [11, 9]] }] })
+  assert.equal(corrigida.partidas.find((x) => x.id === 'nova')?.placar_b, 1)
+  assert.equal(recusadas(depoisA, { tipo: 'partidas', partidas: [lancadaA] }).length, 0)
+  // desfazer tira o placar e a partida volta para a fila
+  const desfeita = aplicar(depoisA, { tipo: 'partidas', partidas: [fila], desfazer: true })
+  assert.equal(desfeita.partidas.find((x) => x.id === 'nova')?.placar_a, null)
 })
 
 test('historico de 11/10: os 6 jogaram 5 partidas e a forca continua dali', () => {
