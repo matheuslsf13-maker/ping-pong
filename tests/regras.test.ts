@@ -4,6 +4,7 @@ import { montarPartidas, proximaPartida, rodadasDoRodizio, maxRodadas } from '..
 import { opcoesDePlacar, placarValido, vencedor } from '../src/lib/placar'
 import { estatisticas, pontosDoMes, rankingDoDia, rankingDoMes } from '../src/lib/ranking'
 import { calcularForca, historicoDeForca } from '../src/lib/forca'
+import { cronometro, formatarMinutos, previsaoDaNoite } from '../src/lib/previsao'
 import type { Dados, Partida, Play } from '../src/lib/tipos'
 
 /* --------------------------------------------------------------- rodizio */
@@ -195,4 +196,37 @@ test('historico de 11/10: os 6 jogaram 5 partidas e a forca continua dali', () =
   const f = calcularForca(historico as Dados)
   assert.equal(f.jogos.size, 6)
   assert.ok([...f.jogos.values()].every((n) => n === 5))
+})
+
+/* --------------------------------------------------------------- previsao da noite */
+
+test('previsao: comeca no calibrado, conta metade da partida na mesa e anda para o ritmo medido', () => {
+  const play = { melhor_de: 3, mesas: 1, jogador_ids: ['a', 'b', 'c', 'd'] }
+  const p = (i: number, ini: string | null, fim: string | null, placar = !!fim): Partida => ({
+    id: `p${i}`, play_id: 'x', ordem: i, rodada: 1, a: 'a', b: 'b', mesa: ini ? 1 : null,
+    placar_a: placar ? 2 : null, placar_b: placar ? 0 : null, sets: null, iniciada_em: ini, terminada_em: fim,
+  })
+  // 6 na fila, nada jogado: 6 x 14 min (melhor de 3) numa mesa
+  const zero = previsaoDaNoite(play, [0, 1, 2, 3, 4, 5].map((i) => p(i, null, null)))
+  assert.equal(zero.minutos, 84)
+  assert.equal(zero.inicio, null)
+  // uma na mesa: conta metade dela
+  const umaNaMesa = previsaoDaNoite(play, [p(0, '2026-12-08T20:00:00Z', null), ...[1, 2, 3, 4, 5].map((i) => p(i, null, null))])
+  assert.equal(umaNaMesa.jogando, 1)
+  assert.equal(umaNaMesa.minutos, 77)
+  // duas jogadas de 24 min: (24+24+4x14)/6 = 17,3 min por partida para as 4 que faltam
+  const medida = previsaoDaNoite(play, [
+    p(0, '2026-12-08T20:00:00Z', '2026-12-08T20:24:00Z'),
+    p(1, '2026-12-08T20:24:00Z', '2026-12-08T20:48:00Z'),
+    ...[2, 3, 4, 5].map((i) => p(i, null, null)),
+  ])
+  assert.equal(medida.jogadas, 2)
+  assert.equal(medida.medidas, 2)
+  assert.equal(medida.minutos, 69)
+  assert.equal(medida.inicio, '2026-12-08T20:00:00Z')
+  // placar lancado 2 horas depois nao conta como ritmo
+  const atrasado = previsaoDaNoite(play, [p(0, '2026-12-08T20:00:00Z', '2026-12-08T22:00:00Z'), p(1, null, null)])
+  assert.equal(atrasado.medidas, 0)
+  assert.equal(formatarMinutos(69), '1h09')
+  assert.equal(cronometro('2026-12-08T20:00:00Z', Date.parse('2026-12-08T21:00:02Z')), '1:00:02')
 })

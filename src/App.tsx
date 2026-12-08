@@ -34,6 +34,14 @@ function abaSalva(): Aba {
 export default function App() {
   const { naoGuarda } = useStore()
   const [aba, setAba] = useState<Aba>(abaSalva)
+  // a tela nova entra do lado para onde a aba andou
+  const [lado, setLado] = useState<'dir' | 'esq' | ''>('')
+  const indice = ABAS.findIndex((a) => a.id === aba)
+  const irPara = (nova: Aba) => {
+    if (nova === aba) return
+    setLado(ABAS.findIndex((a) => a.id === nova) > indice ? 'dir' : 'esq')
+    setAba(nova)
+  }
   const [perfil, setPerfil] = useState<string | null>(null)
   const [copia, setCopia] = useState(false)
   const [tema, setTema] = useState<Tema>(() => temaSalvo())
@@ -50,6 +58,7 @@ export default function App() {
 
   const abrirPerfil = useCallback((id: string) => {
     setPerfil(id)
+    setLado('dir')
     setAba('stats')
   }, [])
 
@@ -58,10 +67,10 @@ export default function App() {
       <div className="app">
         <header className="topbar">
           <div className="row spread">
-            <span style={{ fontSize: 38, lineHeight: 1 }} aria-hidden>🏓</span>
+            <span className="topo-logo" aria-hidden>🏓</span>
             <div className="grow">
-              <h1>Ping<span>-Pong</span></h1>
-              <div className="sub"><span>1 contra 1</span></div>
+              <h1 className="marca-titulo">Ping-Pong</h1>
+              <div className="sub"><span>da galera · 1 contra 1</span></div>
             </div>
             <button
               className="bt-tema"
@@ -85,11 +94,13 @@ export default function App() {
           </div>
         )}
 
-        <main>
-          {aba === 'ranking' && <Ranking />}
-          {aba === 'play' && <PlayPage onToast={show} />}
-          {aba === 'stats' && <Stats escolhido={perfil} onEscolher={setPerfil} />}
-          {aba === 'jogadores' && <Jogadores onToast={show} />}
+        <main className="desliza-moldura">
+          <div key={aba} className={lado ? `desliza ${lado}` : undefined}>
+            {aba === 'ranking' && <Ranking />}
+            {aba === 'play' && <PlayPage onToast={show} />}
+            {aba === 'stats' && <Stats escolhido={perfil} onEscolher={setPerfil} />}
+            {aba === 'jogadores' && <Jogadores onToast={show} />}
+          </div>
         </main>
 
         <p className="versao">
@@ -114,8 +125,9 @@ export default function App() {
         </p>
 
         <nav className="tabbar">
+          <span className="tabbar-pilula" aria-hidden="true" style={{ ['--i' as string]: indice, ['--n' as string]: ABAS.length }} />
           {ABAS.map((a) => (
-            <button key={a.id} className={aba === a.id ? 'active' : ''} onClick={() => setAba(a.id)}>
+            <button key={a.id} className={aba === a.id ? 'active' : ''} onClick={() => irPara(a.id)}>
               <span className="ic">{a.icon}</span>
               {a.label}
             </button>

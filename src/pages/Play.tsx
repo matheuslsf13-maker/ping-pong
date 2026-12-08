@@ -1,8 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Nome } from '../components/Nome'
+import PainelDaNoite, { AguardandoInicio, AoVivo } from '../components/PainelDaNoite'
 import { Empty, Modal, shareOrCopy, StatBox, Stepper } from '../components/ui'
 import { calcularForca } from '../lib/forca'
 import { placarDosSets, setsParaVencer, setValido, unidade, vencedor } from '../lib/placar'
+import { previsaoDaNoite } from '../lib/previsao'
 import { rankingDoDia, saldo } from '../lib/ranking'
 import { completarRodizio, confrontosQueFaltam, maxRodadas, mesasAgora, montarPartidas } from '../lib/rodizio'
 import { useStore } from '../lib/store'
@@ -13,6 +15,10 @@ export default function PlayPage({ onToast }: { onToast: (m: string) => void }) 
   const [aberto, setAberto] = useState<string | null>(() => dados.plays.find((p) => p.status === 'aberto')?.id ?? null)
   const [criando, setCriando] = useState(false)
   const play = dados.plays.find((p) => p.id === aberto)
+  // trocar de tela dentro do Play (lista, novo play, play aberto) comeca do topo
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [aberto, criando])
 
   if (criando) {
     return (
@@ -63,10 +69,21 @@ export default function PlayPage({ onToast }: { onToast: (m: string) => void }) 
 /* ---------------------------------------------------------------- criar */
 
 function CriarPlay({ onToast, onVoltar, onCriou }: { onToast: (m: string) => void; onVoltar: () => void; onCriou: (id: string) => void }) {
-  const { dados, salvarPlay, salvarPartidas, nome } = useStore()
+  const { dados, salvarJogador, salvarPlay, salvarPartidas, nome } = useStore()
   const forca = useMemo(() => calcularForca(dados), [dados])
   const ativos = dados.jogadores.filter((j) => j.ativo).sort((a, b) => nome(a.id).localeCompare(nome(b.id)))
   const [sel, setSel] = useState<string[]>([])
+  const [novo, setNovo] = useState('')
+
+  function cadastrar() {
+    const n = novo.trim()
+    if (!n) return
+    const id = uid()
+    salvarJogador({ id, nome: n, apelido: null, forca_inicial: null, ativo: true, created_at: new Date().toISOString() })
+    setSel((s) => [...s, id])
+    setNovo('')
+    onToast(`${n} entrou na lista ✅`)
+  }
   const [data, setData] = useState(hojeISO())
   const [titulo, setTitulo] = useState('')
   const [mesas, setMesas] = useState(1)
@@ -111,7 +128,6 @@ function CriarPlay({ onToast, onVoltar, onCriou }: { onToast: (m: string) => voi
           </button>
         </div>
         <div className="row wrap" style={{ gap: 6, marginTop: 8 }}>
-          {ativos.length === 0 && <span className="tiny muted">Cadastre os jogadores na aba 👥 Jogadores.</span>}
           {ativos.map((j) => (
             <button key={j.id} type="button" className={`chip ${sel.includes(j.id) ? 'on' : ''}`} onClick={() => alternar(j.id)}>
               {nome(j.id)}
@@ -119,6 +135,14 @@ function CriarPlay({ onToast, onVoltar, onCriou }: { onToast: (m: string) => voi
             </button>
           ))}
         </div>
+        <div className="row" style={{ gap: 8, marginTop: 12 }}>
+          <input
+            className="input grow" placeholder="Nome de quem vai jogar" value={novo} enterKeyHint="done"
+            onChange={(e) => setNovo(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && cadastrar()}
+          />
+          <button className="btn ghost" disabled={!novo.trim()} onClick={cadastrar}>➕ Novo</button>
+        </div>
+        <em className="hint">Quem é novo entra só com o nome e já fica marcado. Começa com força 1500.</em>
       </div>
 
       <div className="card">
@@ -188,6 +212,9 @@ function PlayAberto({ play, onToast, onVoltar }: { play: Play; onToast: (m: stri
   const partidas = useMemo(() => dados.partidas.filter((p) => p.play_id === play.id).sort((a, b) => a.ordem - b.ordem), [dados.partidas, play.id])
   const [lancando, setLancando] = useState<Partida | null>(null)
   const [apagando, setApagando] = useState(false)
+  const [entraSai, setEntraSai] = useState(false)
+  const forca = useMemo(() => calcularForca(dados), [dados])
+  const noite = previsaoDaNoite(play, partidas)
   const editavel = play.status === 'aberto'
   const mesas = useMemo(() => mesasAgora(partidas, play.mesas), [partidas, play.mesas])
   const feitas = partidas.filter(jogada).sort((a, b) => (b.terminada_em ?? '').localeCompare(a.terminada_em ?? '') || b.ordem - a.ordem)
@@ -236,11 +263,15 @@ function PlayAberto({ play, onToast, onVoltar }: { play: Play; onToast: (m: stri
           {dataCurta(play.data)} · {plural(play.jogador_ids.length, 'jogador', 'jogadores')} ·{' '}
           melhor de {play.melhor_de} · sets de {play.pontos_set}
         </div>
-        <div className="grid3" style={{ marginTop: 12 }}>
-          <StatBox k="Partidas" v={`${feitas.length}/${partidas.length}`} />
-          <StatBox k="Na mesa" v={mesas.filter((m) => m.emJogo).length} />
-          <StatBox k="Líder" v={<span style={{ fontSize: 13 }}>{ranking[0]?.jogos ? nome(ranking[0].id) : '—'}</span>} />
-        </div>
+        {editavel ? (
+          <PainelDaNoite p={noite} />
+        ) : (
+          <div className="grid3" style={{ marginTop: 12 }}>
+            <StatBox k="Partidas" v={feitas.length} />
+            <StatBox k="Jogadores" v={new Set(feitas.flatMap((p) => [p.a, p.b])).size} />
+            <StatBox k="Campeão" v={<span style={{ fontSize: 13 }}>{ranking[0]?.jogos ? nome(ranking[0].id) : '—'}</span>} />
+          </div>
+        )}
       </div>
 
       {faltam.length > 0 && (
@@ -260,41 +291,42 @@ function PlayAberto({ play, onToast, onVoltar }: { play: Play; onToast: (m: stri
         <div className="card">
           <div className="row spread">
             <div className="section-title" style={{ margin: 0 }}>🏓 Mesas</div>
-            {editavel && (
-              <div className="row" style={{ gap: 6 }}>
-                <button className="btn ghost sm" disabled={play.mesas <= 1 || mesas.some((m) => m.emJogo && m.mesa === play.mesas)} onClick={() => salvarPlay({ ...play, mesas: play.mesas - 1 })}>−</button>
-                <span className="small">{plural(play.mesas, 'mesa')}</span>
-                <button className="btn ghost sm" disabled={play.mesas >= 8} onClick={() => salvarPlay({ ...play, mesas: play.mesas + 1 })}>+</button>
-              </div>
-            )}
+            <div className="row" style={{ gap: 6 }}>
+              <button className="btn ghost sm" disabled={play.mesas <= 1 || mesas.some((m) => m.emJogo && m.mesa === play.mesas)} onClick={() => salvarPlay({ ...play, mesas: play.mesas - 1 })} aria-label="Tirar uma mesa">−</button>
+              <span className="small tabular">{plural(play.mesas, 'mesa')}</span>
+              <button className="btn ghost sm" disabled={play.mesas >= 8} onClick={() => salvarPlay({ ...play, mesas: play.mesas + 1 })} aria-label="Abrir mais uma mesa">+</button>
+            </div>
           </div>
           <div className="stack" style={{ marginTop: 12 }}>
             {mesas.map(({ mesa, partida: p, emJogo }) => (
-              <div key={mesa + (p?.id ?? '')} className={`mesa${emJogo ? ' viva' : ''}`}>
-                <div className="row spread">
+              <div key={mesa + (p?.id ?? '')} className={`mesa surge${emJogo ? ' viva' : ''}`}>
+                <div className="row spread mesa-topo">
                   <span className="mesa-nome">Mesa {mesa}</span>
-                  <span className="tiny muted">{p ? (emJogo ? '🔴 jogando' : 'próxima') : ''}</span>
+                  {p && (emJogo && p.iniciada_em ? <AoVivo desde={p.iniciada_em} /> : <AguardandoInicio />)}
                 </div>
                 {p ? (
                   <>
-                    <div className="duelo">
-                      <span className="lado ellipsis"><Nome id={p.a} /></span>
-                      <span className="vs">VS</span>
-                      <span className="lado ellipsis"><Nome id={p.b} /></span>
-                    </div>
-                    {editavel &&
-                      (emJogo ? (
-                        <div className="row" style={{ gap: 8 }}>
-                          <button className="btn pink grow" onClick={() => setLancando(p)}>🏁 Lançar placar</button>
-                          <button className="btn ghost sm" onClick={() => voltarParaFila(p)} title="Não começou: volta para a fila">↩️</button>
+                    <div className="duelo-caixas">
+                      {([p.a, p.b] as const).map((id, i) => (
+                        <div key={id} className="jogador-caixa">
+                          <span className="nome-caixa ellipsis"><Nome id={id} /></span>
+                          <span className="forca-caixa"><small>Força</small><b>{Math.round(forca.nota(id))}</b></span>
+                          {i === 0 && <span className="vs-bolinha" aria-hidden="true">X</span>}
                         </div>
-                      ) : (
-                        <button className="btn teal block" onClick={() => iniciar(p, mesa)}>▶️ Partida iniciada</button>
                       ))}
+                    </div>
+                    {emJogo ? (
+                      <div className="row" style={{ gap: 8 }}>
+                        <button className="btn pink grow" onClick={() => setLancando(p)}>🏁 Lançar placar</button>
+                        <button className="btn ghost sm" onClick={() => voltarParaFila(p)} aria-label="Não começou: volta para a fila">↩️</button>
+                      </div>
+                    ) : (
+                      <button className="btn teal block" onClick={() => iniciar(p, mesa)}>▶️ Partida iniciada</button>
+                    )}
                   </>
                 ) : (
                   <div className="tiny muted" style={{ marginTop: 6 }}>
-                    {partidas.some((x) => !jogada(x)) ? 'Livre — quem falta jogar está em outra mesa.' : 'Livre — não falta ninguém.'}
+                    {partidas.some((x) => !jogada(x)) ? 'Livre: quem falta jogar está em outra mesa.' : 'Livre: não falta ninguém.'}
                   </div>
                 )}
               </div>
@@ -302,21 +334,25 @@ function PlayAberto({ play, onToast, onVoltar }: { play: Play; onToast: (m: stri
           </div>
           {fila.length > 0 && (
             <>
-              <div className="small" style={{ fontWeight: 800, margin: '14px 0 6px' }}>Na fila ({fila.length})</div>
-              <div className="stack" style={{ gap: 4 }}>
-                {fila.slice(0, 8).map((p) => (
-                  <div key={p.id} className="small">
-                    <span className="muted tabular" style={{ marginRight: 6 }}>R{p.rodada}</span>
-                    {nome(p.a)} × {nome(p.b)}
+              <div className="small" style={{ fontWeight: 800, margin: '16px 0 6px' }}>Na fila ({fila.length})</div>
+              <div className="fila surge-lista">
+                {fila.slice(0, 8).map((p, i) => (
+                  <div key={p.id} className="fila-item">
+                    <span className="fila-pos tabular">{i + 1}</span>
+                    <span className="grow ellipsis">{nome(p.a)} <span className="muted">×</span> {nome(p.b)}</span>
                   </div>
                 ))}
-                {fila.length > 8 && <div className="tiny muted">e mais {fila.length - 8}</div>}
+                {fila.length > 8 && <div className="tiny muted" style={{ padding: '6px 2px 0' }}>e mais {fila.length - 8}</div>}
               </div>
               <p className="tiny muted" style={{ marginBottom: 0 }}>
                 A mesa que vaga puxa a partida de quem está parado há mais tempo, com os dois livres.
               </p>
             </>
           )}
+          <div className="play-gestao">
+            <span className="play-gestao-rotulo">Arrumar o play</span>
+            <button className="btn ghost block" onClick={() => setEntraSai(true)}>🔁 Entra / sai (chegou ou foi embora)</button>
+          </div>
           {partidas.length > 0 && partidas.every(jogada) && editavel && (
             <button className="btn purple block" style={{ marginTop: 12 }} onClick={finalizar}>🏁 Finalizar o play</button>
           )}
@@ -394,6 +430,7 @@ function PlayAberto({ play, onToast, onVoltar }: { play: Play; onToast: (m: stri
           }}
         />
       )}
+      {entraSai && <EntraSai play={play} partidas={partidas} onClose={() => setEntraSai(false)} onToast={onToast} />}
       {apagando && (
         <ApagarPlay
           play={play}
@@ -504,6 +541,82 @@ function LancarPlacar({ play, partida, onClose, onSalvar }: { play: Play; partid
             Melhor de {play.melhor_de}: a partida fecha quando alguém fizer {alvo} sets. Os pontos de cada set entram na força.
           </p>
         )}
+      </div>
+    </Modal>
+  )
+}
+
+/**
+ * ENTRA / SAI no meio do play (a festa nao comeca com todo mundo junto): quem
+ * chega ganha os confrontos com todos que estao no play, no fim da fila (e,
+ * como nao jogou ainda, a proxima mesa que vaga ja o chama); quem vai embora
+ * sai da fila, e o que jogou continua valendo.
+ */
+function EntraSai({ play, partidas, onClose, onToast }: { play: Play; partidas: Partida[]; onClose: () => void; onToast: (m: string) => void }) {
+  const { dados, salvarJogador, salvarPlay, salvarPartidas, apagarPartidas, nome } = useStore()
+  const [novo, setNovo] = useState('')
+  const fora = dados.jogadores.filter((j) => j.ativo && !play.jogador_ids.includes(j.id)).sort((a, b) => nome(a.id).localeCompare(nome(b.id)))
+  const dentro = [...play.jogador_ids].sort((a, b) => nome(a).localeCompare(nome(b)))
+
+  function entrar(id: string, quem: string) {
+    const ids = [...play.jogador_ids, id]
+    const novas = completarRodizio(play.id, ids, partidas)
+    salvarPlay({ ...play, jogador_ids: ids })
+    salvarPartidas(novas)
+    onToast(`${quem} entrou: ${plural(novas.length, 'partida nova', 'partidas novas')} na fila 🏓`)
+    onClose()
+  }
+  function cadastrarEEntrar() {
+    const n = novo.trim()
+    if (!n) return
+    const j = { id: uid(), nome: n, apelido: null, forca_inicial: null, ativo: true, created_at: new Date().toISOString() }
+    salvarJogador(j)
+    entrar(j.id, n)
+  }
+  function sair(id: string) {
+    const dele = partidas.filter((p) => !jogada(p) && (p.a === id || p.b === id))
+    if (dele.some((p) => p.iniciada_em)) return onToast(`${nome(id)} está na mesa agora: lance o placar ou volte a partida para a fila`)
+    if (!confirm(`${nome(id)} foi embora? ${dele.length ? `${plural(dele.length, 'partida que faltava sai', 'partidas que faltavam saem')} da fila.` : ''}O que já jogou continua valendo.`)) return
+    apagarPartidas(dele.map((p) => p.id))
+    salvarPlay({ ...play, jogador_ids: play.jogador_ids.filter((x) => x !== id) })
+    onToast(`${nome(id)} saiu do play 👋`)
+    onClose()
+  }
+
+  return (
+    <Modal title="🔁 Entra / sai" onClose={onClose}>
+      <div className="stack">
+        <div>
+          <div className="ask" style={{ marginTop: 0 }}>Chegou alguém?</div>
+          <div className="row" style={{ gap: 8 }}>
+            <input
+              className="input grow" placeholder="Nome de quem chegou" value={novo} enterKeyHint="done"
+              onChange={(e) => setNovo(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && cadastrarEEntrar()}
+            />
+            <button className="btn pink" disabled={!novo.trim()} onClick={cadastrarEEntrar}>Entrar</button>
+          </div>
+          {fora.length > 0 && (
+            <>
+              <div className="tiny muted" style={{ margin: '10px 0 6px' }}>ou toque em quem já tem cadastro:</div>
+              <div className="row wrap" style={{ gap: 6 }}>
+                {fora.map((j) => (
+                  <button key={j.id} type="button" className="chip" onClick={() => entrar(j.id, nome(j.id))}>➕ {nome(j.id)}</button>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+        <div>
+          <div className="ask">Alguém foi embora?</div>
+          <div className="row wrap" style={{ gap: 6 }}>
+            {dentro.map((id) => (
+              <button key={id} type="button" className="chip" onClick={() => sair(id)}>👋 {nome(id)}</button>
+            ))}
+          </div>
+        </div>
+        <p className="tiny muted" style={{ margin: 0 }}>
+          Quem entra enfrenta todos que estão no play, no fim da fila. Quem sai perde só as partidas que ainda não jogou.
+        </p>
       </div>
     </Modal>
   )

@@ -1448,3 +1448,183 @@ label.fase-box input[type='radio'] { margin-top: 3px; flex: none; }
 .duelo .lado:last-child { text-align: right; }
 .placar-grande { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .tabular { font-variant-numeric: tabular-nums; }
+
+/* =====================================================================
+   DESIGN DA FESTA (08/12/2026): o nivel de hoje do Play de Todas, nas cores
+   do ping-pong. Topo e abas de vidro, pilula que desliza ate a aba, a tela
+   que entra do lado para onde a aba andou, painel AO VIVO do play e a mesa
+   com cada jogador na sua caixa. Tudo parado se o celular pede menos movimento.
+   ===================================================================== */
+:root {
+  --ease-out: cubic-bezier(.23, 1, .32, 1);
+  --st-anda: 400ms cubic-bezier(.23, 1, .32, 1);
+  --sep: color-mix(in srgb, var(--line) 70%, transparent);
+}
+.tabular, .table, .stat-box .v, .placar-grande { font-variant-numeric: tabular-nums; }
+
+/* topo: barra de vidro, titulo com o degrade do logo */
+.topbar {
+  margin: 0 -14px 14px;
+  padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
+  background: color-mix(in srgb, var(--fundo) 78%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  border-bottom: 1px solid var(--sep);
+  border-radius: 0;
+  box-shadow: none;
+}
+.topo-logo { font-size: 32px; line-height: 1; filter: drop-shadow(0 4px 10px color-mix(in srgb, var(--pink) 35%, transparent)); }
+.topbar h1.marca-titulo {
+  font-size: 24px; line-height: 1.1; font-weight: 800; letter-spacing: -0.025em; text-transform: none;
+  background: var(--por-do-sol); -webkit-background-clip: text; background-clip: text; color: transparent;
+  width: fit-content;
+}
+.topbar .sub { color: var(--muted); }
+.topbar .bt-tema { border: 1px solid var(--line); background: var(--card-2); transition: transform 140ms var(--ease-out); }
+.topbar .bt-tema:active, .topbar .btn:active { transform: scale(.94); }
+@media (prefers-reduced-transparency: reduce) { .topbar { background: var(--fundo); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+
+/* barra de baixo: vidro, e a pilula desliza ate a aba tocada */
+.tabbar {
+  background: color-mix(in srgb, var(--card) 80%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  border-top: 1px solid var(--sep);
+  box-shadow: none;
+}
+.tabbar button {
+  position: relative; z-index: 1;
+  -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none;
+  transition: transform 140ms var(--ease-out), color var(--st-anda);
+}
+.tabbar button.active { background: none; }
+.tabbar button:active { transform: scale(.94); }
+.tabbar button .ic { transition: transform 220ms var(--ease-out); }
+.tabbar button.active .ic { transform: translateY(-1px) scale(1.1); }
+.tabbar-pilula {
+  position: absolute; z-index: 0; top: 6px; bottom: calc(6px + env(safe-area-inset-bottom)); left: 4px;
+  width: calc((100% - 8px) / var(--n)); border-radius: 12px; background: var(--pink-suave); pointer-events: none;
+  transform: translateX(calc(var(--i) * 100%)); transition: transform var(--st-anda);
+}
+@media (prefers-reduced-transparency: reduce) { .tabbar { background: var(--card); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+
+/* a tela da aba entra do lado para onde a aba andou; `backwards` para nao prender a tela numa camada animada */
+.desliza-moldura { display: block; overflow-x: clip; margin: 0 -14px; padding: 0 14px; }
+.desliza.dir { animation: desliza-da-dir var(--st-anda) backwards; }
+.desliza.esq { animation: desliza-da-esq var(--st-anda) backwards; }
+@keyframes desliza-da-dir { from { transform: translateX(42%); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes desliza-da-esq { from { transform: translateX(-42%); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* o que aparece na lista surge descendo de leve, em escada */
+.surge, .surge-lista > * { animation: surgir 380ms var(--ease-out) backwards; animation-delay: calc(var(--k, 0) * 40ms); }
+.surge-lista > :nth-child(2) { --k: 1; } .surge-lista > :nth-child(3) { --k: 2; } .surge-lista > :nth-child(4) { --k: 3; }
+.surge-lista > :nth-child(5) { --k: 4; } .surge-lista > :nth-child(6) { --k: 5; } .surge-lista > :nth-child(n+7) { --k: 6; }
+@keyframes surgir { from { opacity: 0; transform: translateY(-8px); } }
+
+/* botoes afundam no toque */
+.btn { transition: transform 140ms var(--ease-out), background-color 150ms ease, opacity 150ms ease; -webkit-tap-highlight-color: transparent; }
+.btn:active:not(:disabled) { transform: scale(.97); }
+.chip { transition: transform 140ms var(--ease-out), background-color 150ms ease, border-color 150ms ease; -webkit-user-select: none; user-select: none; }
+.chip:active { transform: scale(.95); }
+
+/* PAINEL DA NOITE: quantas foram, a barra (jogadas reluzindo + na mesa listrada andando) e a hora do fim */
+.noite-painel {
+  margin-top: 12px; padding: 14px 14px 12px; border-radius: 16px;
+  background: linear-gradient(160deg, var(--pink-suave), var(--purple-suave));
+  border: 1px solid var(--line);
+}
+.noite-topo { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.noite-contagem { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.noite-contagem b { font-size: 34px; line-height: 1; font-weight: 800; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.noite-contagem span { font-size: 14px; font-weight: 700; color: var(--muted); }
+.noite-fim {
+  flex: none; display: flex; flex-direction: column; align-items: flex-end;
+  padding: 6px 12px; border-radius: 12px; background: var(--card); border: 1px solid var(--line);
+}
+.noite-fim small { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); }
+.noite-fim b { font-size: 19px; line-height: 1.1; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.noite-relogio { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 8px; font-size: 12.5px; color: var(--muted); }
+.noite-barra { position: relative; height: 12px; margin-top: 12px; border-radius: 999px; background: var(--line); }
+.noite-barra > span { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 999px; transition: width 420ms var(--ease-out); }
+.noite-jogadas { background: var(--por-do-sol); z-index: 1; }
+.noite-jogadas.colada { border-radius: 999px 0 0 999px; }
+.noite-jogando { overflow: hidden; background: var(--pink); }
+.noite-jogando::before {
+  content: ''; position: absolute; top: 0; bottom: 0; left: -14.142px; width: calc(100% + 14.142px);
+  background: repeating-linear-gradient(-45deg, rgba(255, 255, 255, .38) 0 5px, transparent 5px 10px);
+  animation: listras-andando 700ms linear infinite;
+}
+@keyframes listras-andando { to { transform: translateX(14.142px); } }
+.noite-legenda {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  margin-top: 10px; font-size: 13px; font-weight: 700;
+}
+.noite-chip-jogando {
+  display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px;
+  background: var(--card); border: 1px solid var(--line); font-size: 12px; white-space: nowrap;
+}
+.noite-chip-jogando i { width: 7px; height: 7px; border-radius: 50%; background: var(--verde); box-shadow: 0 0 0 3px color-mix(in srgb, var(--verde) 25%, transparent); }
+.noite-rodape { margin-top: 6px; font-size: 12px; color: var(--muted); }
+
+/* AO VIVO / Aguardando inicio: a bolinha pulsa (so transform e opacity) */
+.ao-vivo, .aguardando-inicio {
+  display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  font-size: 11.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .5px;
+}
+.ao-vivo { color: var(--verde); }
+.aguardando-inicio { color: var(--muted); }
+.cronometro { color: var(--text); font-variant-numeric: tabular-nums; letter-spacing: 0; text-transform: none; }
+.ponto-vivo { position: relative; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--verde); }
+.ponto-vivo.vermelho { background: #ef4444; }
+.ponto-vivo::after {
+  content: ''; position: absolute; inset: 0; border-radius: 50%; background: inherit;
+  animation: ponto-pulsando 1.6s var(--ease-out) infinite;
+}
+@keyframes ponto-pulsando { from { transform: scale(1); opacity: .7; } to { transform: scale(2.8); opacity: 0; } }
+.brilho-vivo::after {
+  content: ''; position: absolute; inset: -1px 0; z-index: -1; border-radius: inherit; background: inherit;
+  filter: blur(6px); opacity: .25; animation: brilho-pulsando 1.6s ease-in-out infinite alternate;
+}
+@keyframes brilho-pulsando { to { opacity: .85; } }
+
+/* MESA: cada jogador na sua caixa, com a forca dentro, e o "X" numa bolinha na emenda */
+.mesa { background: var(--card-2); border-radius: 16px; padding: 12px; transition: border-color 200ms ease, box-shadow 200ms ease; }
+.mesa.viva { border-color: color-mix(in srgb, var(--pink) 70%, transparent); box-shadow: 0 0 0 3px var(--pink-suave); }
+.mesa-topo { margin-bottom: 10px; }
+.duelo-caixas { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.jogador-caixa {
+  position: relative; display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 8px 8px 8px 12px;
+  border: 1.5px solid var(--line); border-radius: 14px; background: var(--card);
+}
+.nome-caixa { flex: 1; min-width: 0; font-weight: 800; font-size: 15px; }
+.nome-caixa .nome { font-weight: 800; color: var(--text); text-decoration: none; }
+.forca-caixa {
+  flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  min-width: 58px; align-self: stretch; padding: 2px 8px; border-radius: 10px;
+  background: var(--purple-suave); border: 1px solid var(--line);
+}
+.forca-caixa small { font-size: 9.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); }
+.forca-caixa b { font-size: 17px; line-height: 1.1; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.vs-bolinha {
+  position: absolute; left: 50%; bottom: 0; z-index: 2; transform: translate(-50%, calc(50% + 3px));
+  width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%;
+  background: var(--card); border: 1.5px solid var(--line); font-size: 10px; font-weight: 800; color: var(--muted);
+}
+
+/* fila: numero na bolinha, nomes que nao quebram */
+.fila { display: flex; flex-direction: column; }
+.fila-item { display: flex; align-items: center; gap: 10px; padding: 7px 2px; font-size: 14px; }
+.fila-item + .fila-item { border-top: 1px solid var(--sep); }
+.fila-pos {
+  flex: none; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%;
+  background: var(--card-2); border: 1px solid var(--line); font-size: 11.5px; font-weight: 800; color: var(--muted);
+}
+.fila-item:first-child .fila-pos { background: var(--pink-suave); border-color: var(--pink); color: var(--pink); }
+
+.play-gestao { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--sep); }
+.play-gestao-rotulo { display: block; margin-bottom: 6px; font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .tabbar-pilula, .tabbar button, .tabbar button .ic, .noite-barra > span, .btn, .chip { transition: none; }
+  .desliza.dir, .desliza.esq, .surge, .surge-lista > *, .noite-jogando::before, .ponto-vivo::after, .brilho-vivo::after { animation: none; }
+}
