@@ -1,6 +1,5 @@
 /* Service worker simples: guarda a "casca" do app para abrir sem sinal.
-   Os dados vem do Supabase e nunca sao cacheados aqui -- quem cuida do
-   offline dos dados e o cache/fila em localStorage. */
+   Os dados moram no localStorage do celular (nunca passam por aqui). */
 // a versao vem da URL de registro (sw.js?v=...), entao cada publicacao usa um
 // cache novo e os arquivos da versao anterior sao apagados
 const VERSAO = new URL(self.location.href).searchParams.get('v') || 'dev'
@@ -28,7 +27,7 @@ self.addEventListener('fetch', (event) => {
   const req = event.request
   if (req.method !== 'GET') return
   const url = new URL(req.url)
-  if (url.origin !== self.location.origin) return // Supabase e fontes: sempre rede
+  if (url.origin !== self.location.origin) return // fontes de fora: sempre rede
 
   // navegacao: tenta a rede, cai para o cache quando esta sem sinal
   if (req.mode === 'navigate') {

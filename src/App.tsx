@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { AbrirPerfil } from './components/Nome'
-import { Modal, Toast, useToast } from './components/ui'
+import { baixarOuCompartilhar, Modal, Toast, useToast } from './components/ui'
+import { lerCopia } from './data/banco'
 import { useStore } from './lib/store'
 import { aplicarTema, temaSalvo, type Tema } from './lib/tema'
+import { hojeISO, jogada, plural } from './lib/tipos'
 import Jogadores from './pages/Jogadores'
 import PlayPage from './pages/Play'
 import Ranking from './pages/Ranking'
@@ -10,11 +12,11 @@ import Stats from './pages/Stats'
 
 type Aba = 'ranking' | 'play' | 'stats' | 'jogadores'
 
-const ABAS: { id: Aba; label: string; icon: string; soAdmin?: boolean }[] = [
+const ABAS: { id: Aba; label: string; icon: string }[] = [
   { id: 'ranking', label: 'Ranking', icon: '🏆' },
   { id: 'play', label: 'Play', icon: '🏓' },
   { id: 'stats', label: 'Stats', icon: '📊' },
-  { id: 'jogadores', label: 'Jogadores', icon: '👥', soAdmin: true },
+  { id: 'jogadores', label: 'Jogadores', icon: '👥' },
 ]
 
 const CHAVE_DA_ABA = 'ping-pong:aba'
@@ -30,14 +32,12 @@ function abaSalva(): Aba {
 }
 
 export default function App() {
-  const { carregando, erro, semTabelas, email, podeEditar, pendentes, enviando, entrar, sair } = useStore()
+  const { naoGuarda } = useStore()
   const [aba, setAba] = useState<Aba>(abaSalva)
   const [perfil, setPerfil] = useState<string | null>(null)
-  const [login, setLogin] = useState(false)
+  const [copia, setCopia] = useState(false)
   const [tema, setTema] = useState<Tema>(() => temaSalvo())
   const { msg, show } = useToast()
-  const abas = ABAS.filter((a) => !a.soAdmin || podeEditar)
-  const visivel: Aba = abas.some((a) => a.id === aba) ? aba : 'ranking'
 
   useEffect(() => {
     try {
@@ -61,17 +61,7 @@ export default function App() {
             <span style={{ fontSize: 38, lineHeight: 1 }} aria-hidden>🏓</span>
             <div className="grow">
               <h1>Ping<span>-Pong</span></h1>
-              <div className="sub">
-                <span>1 contra 1</span>
-                {podeEditar ? (
-                  <span className={`sync ${pendentes > 0 ? (enviando ? 'saving' : 'pending') : 'saved'}`}>
-                    <span className="dot" />
-                    {pendentes === 0 ? 'tudo salvo' : enviando ? 'salvando…' : `${pendentes} para enviar`}
-                  </span>
-                ) : (
-                  <span>só leitura</span>
-                )}
-              </div>
+              <div className="sub"><span>1 contra 1</span></div>
             </div>
             <button
               className="bt-tema"
@@ -84,39 +74,23 @@ export default function App() {
             >
               {tema === 'escuro' ? '☀️' : '🌙'}
             </button>
-            {email ? (
-              <button className="btn ghost sm" onClick={() => void sair()}>Sair</button>
-            ) : (
-              <button className="btn pink sm" onClick={() => setLogin(true)}>Entrar</button>
-            )}
+            <button className="btn ghost sm" onClick={() => setCopia(true)}>💾 Cópia</button>
           </div>
         </header>
 
-        {semTabelas && (
+        {naoGuarda && (
           <div className="banner err">
-            O banco ainda não tem as tabelas do ping-pong. Rode o script <strong>supabase/01-ping-pong.sql</strong> no
-            SQL Editor do Supabase (o mesmo projeto do Play de Todas) e recarregue.
-            {erro && <div className="tiny" style={{ marginTop: 6 }}>{erro}</div>}
-          </div>
-        )}
-        {erro && !semTabelas && <div className="banner err">{erro}</div>}
-        {pendentes > 0 && !enviando && (
-          <div className="banner warn">
-            📶 {pendentes === 1 ? '1 alteração guardada' : `${pendentes} alterações guardadas`} no celular. Pode continuar
-            lançando: assim que o sinal voltar, eu envio.
+            Este navegador não está guardando os dados (aba anônima?). Abra o site numa aba normal, ou salve uma
+            cópia em 💾 antes de fechar.
           </div>
         )}
 
-        {carregando ? (
-          <div className="card"><div className="empty">Carregando…</div></div>
-        ) : (
-          <main>
-            {visivel === 'ranking' && <Ranking />}
-            {visivel === 'play' && <PlayPage onToast={show} />}
-            {visivel === 'stats' && <Stats escolhido={perfil} onEscolher={setPerfil} />}
-            {visivel === 'jogadores' && <Jogadores onToast={show} />}
-          </main>
-        )}
+        <main>
+          {aba === 'ranking' && <Ranking />}
+          {aba === 'play' && <PlayPage onToast={show} />}
+          {aba === 'stats' && <Stats escolhido={perfil} onEscolher={setPerfil} />}
+          {aba === 'jogadores' && <Jogadores onToast={show} />}
+        </main>
 
         <p className="versao">
           versão {__VERSAO__}
@@ -140,67 +114,61 @@ export default function App() {
         </p>
 
         <nav className="tabbar">
-          {abas.map((a) => (
-            <button key={a.id} className={visivel === a.id ? 'active' : ''} onClick={() => setAba(a.id)}>
+          {ABAS.map((a) => (
+            <button key={a.id} className={aba === a.id ? 'active' : ''} onClick={() => setAba(a.id)}>
               <span className="ic">{a.icon}</span>
               {a.label}
             </button>
           ))}
         </nav>
 
-        {login && (
-          <Login
-            onClose={() => setLogin(false)}
-            entrar={async (e, s) => {
-              await entrar(e, s)
-              setLogin(false)
-              show('Bem-vindo! 🏓')
-            }}
-          />
-        )}
+        {copia && <Copia onClose={() => setCopia(false)} onToast={show} />}
         <Toast message={msg} />
       </div>
     </AbrirPerfil.Provider>
   )
 }
 
-function Login({ onClose, entrar }: { onClose: () => void; entrar: (email: string, senha: string) => Promise<void> }) {
-  const [email, setEmail] = useState('')
-  const [senha, setSenha] = useState('')
-  const [erro, setErro] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  async function ir() {
-    setBusy(true)
-    setErro(null)
-    try {
-      await entrar(email.trim(), senha)
-    } catch (e) {
-      setErro(e instanceof Error ? e.message : 'Não consegui entrar')
-    } finally {
-      setBusy(false)
-    }
+/** Tudo mora neste celular: a copia em arquivo e o seguro (e o jeito de passar para outro celular). */
+function Copia({ onClose, onToast }: { onClose: () => void; onToast: (m: string) => void }) {
+  const { dados, trocarTudo } = useStore()
+  const arquivo = useRef<HTMLInputElement>(null)
+
+  async function salvar() {
+    const nome = `ping-pong-${hojeISO()}.json`
+    const file = new File([JSON.stringify(dados)], nome, { type: 'application/json' })
+    const r = await baixarOuCompartilhar(file, 'Cópia do ping-pong 🏓')
+    onToast(r === 'compartilhou' ? 'Cópia enviada ✅' : 'Cópia baixada ✅')
   }
+
+  async function abrir(f: File | undefined) {
+    if (!f) return
+    const d = lerCopia(await f.text())
+    if (!d) return onToast('Esse arquivo não é uma cópia do ping-pong')
+    const resumo = `${plural(d.jogadores.length, 'jogador', 'jogadores')} e ${plural(d.partidas.filter(jogada).length, 'partida jogada', 'partidas jogadas')}`
+    if (!confirm(`Trocar tudo o que está neste celular pela cópia (${resumo})?`)) return
+    trocarTudo(d)
+    onClose()
+    onToast('Cópia aberta ✅')
+  }
+
   return (
-    <Modal title="Entrar para organizar" onClose={onClose}>
+    <Modal title="💾 Cópia de segurança" onClose={onClose}>
       <div className="stack">
-        <label className="field">
-          <span>E-mail</span>
-          <input className="input" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-        </label>
-        <label className="field">
-          <span>Senha</span>
-          <input
-            className="input" type="password" autoComplete="current-password" value={senha}
-            onChange={(e) => setSenha(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void ir()}
-          />
-        </label>
-        {erro && <div className="banner err" style={{ margin: 0 }}>{erro}</div>}
-        <button className="btn pink block" disabled={busy || !email || !senha} onClick={() => void ir()}>
-          {busy ? 'Entrando…' : 'Entrar'}
-        </button>
-        <p className="tiny muted" style={{ margin: 0 }}>
-          É o mesmo login do Play de Todas. Quem só quer ver o ranking não precisa entrar.
+        <p className="small muted" style={{ margin: 0 }}>
+          Tudo fica guardado neste celular ({plural(dados.jogadores.length, 'jogador', 'jogadores')},{' '}
+          {plural(dados.partidas.filter(jogada).length, 'partida jogada', 'partidas jogadas')}). Salve uma cópia no fim da festa, ou mande no WhatsApp, para não
+          perder se o celular for limpo. Abrir a cópia em outro celular leva tudo para ele.
         </p>
+        <button className="btn pink block" onClick={() => void salvar()}>📤 Salvar cópia</button>
+        <button className="btn ghost block" onClick={() => arquivo.current?.click()}>📥 Abrir uma cópia</button>
+        <input
+          ref={arquivo} type="file" accept="application/json,.json" hidden
+          onChange={(e) => {
+            void abrir(e.target.files?.[0])
+            e.target.value = ''
+          }}
+        />
       </div>
     </Modal>
   )

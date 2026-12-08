@@ -9,7 +9,7 @@ import { useStore } from '../lib/store'
 import { dataCurta, hojeISO, jogada, plural, uid, type Partida, type Play } from '../lib/tipos'
 
 export default function PlayPage({ onToast }: { onToast: (m: string) => void }) {
-  const { dados, podeEditar } = useStore()
+  const { dados } = useStore()
   const [aberto, setAberto] = useState<string | null>(() => dados.plays.find((p) => p.status === 'aberto')?.id ?? null)
   const [criando, setCriando] = useState(false)
   const play = dados.plays.find((p) => p.id === aberto)
@@ -33,10 +33,10 @@ export default function PlayPage({ onToast }: { onToast: (m: string) => void }) 
     <div className="card">
       <div className="row spread">
         <div className="section-title" style={{ margin: 0 }}>🏓 Plays</div>
-        {podeEditar && <button className="btn pink sm" onClick={() => setCriando(true)}>➕ Novo play</button>}
+        <button className="btn pink sm" onClick={() => setCriando(true)}>➕ Novo play</button>
       </div>
       <div className="stack" style={{ marginTop: 12 }}>
-        {plays.length === 0 && <Empty>{podeEditar ? 'Monte o primeiro play no botão acima.' : 'Nenhum play ainda.'}</Empty>}
+        {plays.length === 0 && <Empty>Monte o primeiro play no botão acima.</Empty>}
         {plays.map((p) => {
           const ps = dados.partidas.filter((m) => m.play_id === p.id)
           return (
@@ -184,11 +184,11 @@ function CriarPlay({ onToast, onVoltar, onCriou }: { onToast: (m: string) => voi
 /* ---------------------------------------------------------- play aberto */
 
 function PlayAberto({ play, onToast, onVoltar }: { play: Play; onToast: (m: string) => void; onVoltar: () => void }) {
-  const { dados, podeEditar, salvarPlay, salvarPartidas, apagarPartidas, apagarPlay, nome } = useStore()
+  const { dados, salvarPlay, salvarPartidas, apagarPartidas, apagarPlay, nome } = useStore()
   const partidas = useMemo(() => dados.partidas.filter((p) => p.play_id === play.id).sort((a, b) => a.ordem - b.ordem), [dados.partidas, play.id])
   const [lancando, setLancando] = useState<Partida | null>(null)
   const [apagando, setApagando] = useState(false)
-  const editavel = podeEditar && play.status === 'aberto'
+  const editavel = play.status === 'aberto'
   const mesas = useMemo(() => mesasAgora(partidas, play.mesas), [partidas, play.mesas])
   const feitas = partidas.filter(jogada).sort((a, b) => (b.terminada_em ?? '').localeCompare(a.terminada_em ?? '') || b.ordem - a.ordem)
   const naMesa = new Set(mesas.map((m) => m.partida?.id))
@@ -243,7 +243,7 @@ function PlayAberto({ play, onToast, onVoltar }: { play: Play; onToast: (m: stri
         </div>
       </div>
 
-      {podeEditar && faltam.length > 0 && (
+      {faltam.length > 0 && (
         <div className="banner warn">
           <div>
             ⚠️ Não é todos contra todos: {plural(faltam.length, 'confronto ficou', 'confrontos ficaram')} de fora (
@@ -361,7 +361,7 @@ function PlayAberto({ play, onToast, onVoltar }: { play: Play; onToast: (m: stri
                     <span style={{ fontWeight: v === p.b ? 800 : 400 }}>{nome(p.b)}</span>
                     {p.sets?.length ? <span className="tiny muted"> · {p.sets.map((x) => `${x[0]}-${x[1]}`).join(', ')}</span> : null}
                   </span>
-                  {podeEditar && <button className="btn ghost sm" onClick={() => setLancando(p)}>✏️</button>}
+                  <button className="btn ghost sm" onClick={() => setLancando(p)}>✏️</button>
                 </div>
               )
             })}
@@ -369,19 +369,17 @@ function PlayAberto({ play, onToast, onVoltar }: { play: Play; onToast: (m: stri
         </div>
       )}
 
-      {podeEditar && (
-        <div className="row" style={{ gap: 8 }}>
-          {play.status === 'aberto' ? (
-            !partidas.every(jogada) && <button className="btn ghost grow" onClick={finalizar}>🏁 Finalizar agora</button>
-          ) : (
-            <button className="btn ghost grow" onClick={() => salvarPlay({ ...play, status: 'aberto' })}>↩️ Reabrir</button>
-          )}
-          <button className="btn ghost grow" onClick={() => salvarPlay({ ...play, ranked: !play.ranked })}>
-            {play.ranked ? '🎈 Tornar avulso' : '🏆 Valer para o mês'}
-          </button>
-          <button className="btn danger" onClick={() => setApagando(true)}>🗑</button>
-        </div>
-      )}
+      <div className="row" style={{ gap: 8 }}>
+        {play.status === 'aberto' ? (
+          !partidas.every(jogada) && <button className="btn ghost grow" onClick={finalizar}>🏁 Finalizar agora</button>
+        ) : (
+          <button className="btn ghost grow" onClick={() => salvarPlay({ ...play, status: 'aberto' })}>↩️ Reabrir</button>
+        )}
+        <button className="btn ghost grow" onClick={() => salvarPlay({ ...play, ranked: !play.ranked })}>
+          {play.ranked ? '🎈 Tornar avulso' : '🏆 Valer para o mês'}
+        </button>
+        <button className="btn danger" onClick={() => setApagando(true)}>🗑</button>
+      </div>
 
       {lancando && (
         <LancarPlacar
