@@ -84,3 +84,7 @@ export function dataCurta(data: string): string {
 export function plural(n: number, um: string, varios = um + 's'): string {
   return `${n} ${n === 1 ? um : varios}`
 }
+
+/** Para procurar nome: sem acento, sem maiuscula e sem os caracteres invisiveis que o WhatsApp cola. */
+export const normalizar = (s: string) =>
+  s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\p{Cf}/gu, '').toLowerCase().trim()

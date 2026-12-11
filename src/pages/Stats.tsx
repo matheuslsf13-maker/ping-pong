@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import GraficoDeForca from '../components/GraficoDeForca'
 import { Nome } from '../components/Nome'
 import { Empty, StatBox } from '../components/ui'
-import { calcularForca, JOGOS_PARA_FIRMAR, nivelDeForca, rankingDeForca } from '../lib/forca'
+import { calcularForca, forcaNasPartidas, historicoDeForca, JOGOS_PARA_FIRMAR, nivelDeForca, rankingDeForca } from '../lib/forca'
 import { confrontos, estatisticas } from '../lib/ranking'
 import { useStore } from '../lib/store'
 import { dataCurta, jogada, plural } from '../lib/tipos'
@@ -29,7 +29,7 @@ export default function Stats({ escolhido, onEscolher }: { escolhido: string | n
           </select>
         )}
       </div>
-      {aba === 'forca' ? <ListaDeForca /> : id ? <Ficha id={id} /> : <div className="card"><Empty>Ninguém jogou ainda.</Empty></div>}
+      {aba === 'forca' ? <ListaDeForca /> : id ? <Ficha key={id} id={id} /> : <div className="card"><Empty>Ninguém jogou ainda.</Empty></div>}
     </>
   )
 }
@@ -70,6 +70,9 @@ function Ficha({ id }: { id: string }) {
   const f = useMemo(() => calcularForca(dados), [dados])
   const e = useMemo(() => estatisticas(dados.partidas).get(id), [dados.partidas, id])
   const rivais = useMemo(() => confrontos(dados, id), [dados, id])
+  // quanto cada partida mexeu na forca (o mesmo que o grafico anda)
+  const mexeu = useMemo(() => forcaNasPartidas(historicoDeForca(dados, id)), [dados, id])
+  const [quantas, setQuantas] = useState(8)
   const minhas = dados.partidas
     .filter((p) => jogada(p) && (p.a === id || p.b === id))
     .sort((a, b) => (b.terminada_em ?? '').localeCompare(a.terminada_em ?? ''))
@@ -138,21 +141,35 @@ function Ficha({ id }: { id: string }) {
       {minhas.length > 0 && (
         <div className="card">
           <div className="section-title">🕑 Últimas partidas</div>
-          <div className="stack" style={{ gap: 6 }}>
-            {minhas.slice(0, 12).map((p) => {
+          <div>
+            {minhas.slice(0, quantas).map((p, i) => {
               const eu = p.a === id
               const meu = (eu ? p.placar_a : p.placar_b) as number
               const dele = (eu ? p.placar_b : p.placar_a) as number
+              const f = mexeu.get(p.id)
               return (
-                <div key={p.id} className="row small">
-                  <span className="muted tabular">{dataCurta(dataDoPlay.get(p.play_id) ?? '')}</span>
-                  <span className="grow">{meu > dele ? '✅' : '❌'} contra <Nome id={eu ? p.b : p.a} /></span>
-                  <span className="tiny muted tabular">{p.sets?.map((x) => (eu ? `${x[0]}-${x[1]}` : `${x[1]}-${x[0]}`)).join(' ')}</span>
-                  <strong className="tabular">{meu}x{dele}</strong>
+                // as que o "ver mais" trouxe entram descendo
+                <div key={p.id} className={`resultado${i >= 8 ? ' surge' : ''}`} style={i >= 8 ? { ['--k' as string]: Math.min(6, (i - 8) % 8) } : undefined}>
+                  <span className="resultado-quando tabular">{dataCurta(dataDoPlay.get(p.play_id) ?? '')}</span>
+                  <span className="grow resultado-nomes">
+                    {meu > dele ? '✅' : '❌'} <strong className="tabular resultado-placar">{meu}x{dele}</strong> <Nome id={eu ? p.b : p.a} />
+                    {p.sets?.length ? <span className="resultado-sets tabular">{p.sets.map((x) => (eu ? `${x[0]}-${x[1]}` : `${x[1]}-${x[0]}`)).join(' · ')}</span> : null}
+                  </span>
+                  {f !== undefined && (
+                    <span className={`forca-delta tabular${f > 0 ? ' sobe' : f < 0 ? ' desce' : ''}`} title="quanto mexeu na força">
+                      {f > 0 ? `+${f}` : f < 0 ? `−${-f}` : '±0'}
+                    </span>
+                  )}
                 </div>
               )
             })}
           </div>
+          {minhas.length > quantas && (
+            <button className="btn ghost block sm" style={{ marginTop: 10 }} onClick={() => setQuantas((q) => q + 8)}>
+              Ver mais ({minhas.length - quantas})
+            </button>
+          )}
+          <p className="tiny muted" style={{ marginBottom: 0 }}>O número à direita é quanto a partida mexeu na força.</p>
         </div>
       )}
     </>

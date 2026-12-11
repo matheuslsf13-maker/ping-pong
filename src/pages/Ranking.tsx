@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Nome } from '../components/Nome'
+import UltimosResultados from '../components/UltimosResultados'
 import { Empty, StatBox } from '../components/ui'
 import { mesesComPlay, rankingDoMes, saldo } from '../lib/ranking'
 import { useStore } from '../lib/store'
@@ -19,6 +20,7 @@ export default function Ranking() {
 
   return (
     <>
+      <UltimosResultados />
       <div className="card">
         <div className="section-title">🏆 Ranking {mes ? `de ${nomeDoMes(mes)}` : '— todos os meses'}</div>
         <div className="chips-scroll" style={{ marginBottom: 12 }}>

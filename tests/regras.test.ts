@@ -250,3 +250,44 @@ test('previsao: comeca no calibrado, conta metade da partida na mesa e anda para
   assert.equal(formatarMinutos(69), '1h09')
   assert.equal(cronometro('2026-12-08T20:00:00Z', Date.parse('2026-12-08T21:00:02Z')), '1:00:02')
 })
+
+/* ------------------------------------------------- lista completa e grafico */
+import { filaPrevista, mesasAgora } from '../src/lib/rodizio'
+import { forcaNasPartidas } from '../src/lib/forca'
+
+test('fila prevista: com uma mesa, e exatamente a ordem em que a mesa vai chamar', () => {
+  for (const nJog of [4, 5, 6, 7, 9]) {
+    const ids = Array.from({ length: nJog }, (_, i) => `j${i}`)
+    let ps = montarPartidas('p', ids, maxRodadas(nJog))
+    let relogio = 0
+    // a mesa sugere, "Partida iniciada", placar; a cada passo a fila prevista tem de comecar pela proxima de verdade
+    for (;;) {
+      const [mesa] = mesasAgora(ps, 1)
+      if (!mesa.partida) break
+      const fila = filaPrevista(ps, new Set([mesa.partida.id]))
+      // a lista completa: jogadas + a da mesa + a fila = todas, sem repetir nenhuma
+      const jogadas = ps.filter((p) => p.placar_a !== null).map((p) => p.id)
+      const todas = new Set([...jogadas, mesa.partida.id, ...fila.map((p) => p.id)])
+      assert.equal(todas.size, ps.length)
+      assert.equal(jogadas.length + 1 + fila.length, ps.length)
+      const fim = new Date(Date.UTC(2026, 11, 11, 20, 0, ++relogio)).toISOString()
+      ps = ps.map((p) => (p.id === mesa.partida!.id ? { ...p, placar_a: 2, placar_b: 0, mesa: 1, iniciada_em: fim, terminada_em: fim } : p))
+      const [depois] = mesasAgora(ps, 1)
+      if (depois.partida) assert.equal(depois.partida.id, fila[0].id, `${nJog} jogadores: a fila prevista furou`)
+    }
+    assert.ok(ps.every((p) => p.placar_a !== null))
+  }
+})
+
+test('grafico partida a partida: cada partida um ponto, e o que elas mexeram soma o que a forca andou', () => {
+  const d: Dados = { jogadores: jogadores(['a', 'b', 'c']), plays: [play('g1', '2026-12-11', ['a', 'b', 'c'])], partidas: [] }
+  const t = (i: number) => `2026-12-11T20:0${i}:00Z`
+  d.partidas.push({ ...partida('g1', 'a', 'b', 2, 0), terminada_em: t(1) }, { ...partida('g1', 'a', 'c', 1, 2), terminada_em: t(2) }, { ...partida('g1', 'b', 'c', 2, 1), terminada_em: t(3) })
+  const h = historicoDeForca(d, 'a')
+  assert.equal(h.length, 3, 'ponto de partida + 2 partidas')
+  assert.ok(h.slice(1).every((p) => p.partida && p.jogou))
+  const mexeu = forcaNasPartidas(h)
+  assert.equal(mexeu.size, 2)
+  assert.equal([...mexeu.values()].reduce((s, v) => s + v, 0), h[h.length - 1].nota - h[0].nota)
+  assert.ok((mexeu.get(d.partidas[0].id) as number) > 0 && (mexeu.get(d.partidas[1].id) as number) < 0)
+})

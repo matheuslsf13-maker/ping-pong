@@ -1,5 +1,5 @@
 import { desempenho } from './placar'
-import { jogada, type Dados } from './tipos'
+import { jogada, type Dados, type Partida } from './tipos'
 
 /**
  * A FORCA: o mesmo Elo do Play de Todas, aqui de um contra um.
@@ -30,7 +30,8 @@ const QUEDA_ABAIXO_MAXIMA = 20
 
 export type QuedaPorFalta = { faltas: number; perda: number }
 
-export type PontoDeForca = { data: string; playId: string; nota: number; jogou: boolean }
+/** Um ponto do grafico: a nota depois de uma partida (`partida`) ou de uma falta que baixou a nota. */
+export type PontoDeForca = { data: string; playId: string; nota: number; jogou: boolean; partida?: Partida }
 
 export function calcularForca(d: Dados, acompanhar?: string) {
   const inicial = new Map(d.jogadores.map((j) => [j.id, j.forca_inicial ?? FORCA_MEDIA] as const))
@@ -58,12 +59,13 @@ export function calcularForca(d: Dados, acompanhar?: string) {
         jaJogou.add(id)
         jogos.set(id, (jogos.get(id) ?? 0) + 1)
       }
+      // ping-pong e uma festa por vez: o grafico anda partida a partida, nao play a play
+      if (acompanhar === p.a || acompanhar === p.b) {
+        historico.push({ data: play.data, playId: play.id, nota: Math.round(nota(acompanhar)), jogou: true, partida: p })
+      }
     }
     if (feitas.length === 0) continue
     const presentes = new Set(feitas.flatMap((p) => [p.a, p.b]))
-    if (acompanhar && presentes.has(acompanhar)) {
-      historico.push({ data: play.data, playId: play.id, nota: Math.round(nota(acompanhar)), jogou: true })
-    }
     for (const id of jaJogou) {
       if (presentes.has(id)) {
         queda.delete(id)
@@ -90,11 +92,23 @@ export function calcularForca(d: Dados, acompanhar?: string) {
   return { nota, queda, historico, jogos, inicial: (id: string) => inicial.get(id) ?? FORCA_MEDIA }
 }
 
-/** A forca de um jogador ao longo do tempo, com o ponto de partida na frente. */
+/** A forca de um jogador partida a partida (e as faltas que baixaram), com o ponto de partida na frente. */
 export function historicoDeForca(d: Dados, id: string): PontoDeForca[] {
   const { historico, inicial } = calcularForca(d, id)
   if (historico.length === 0) return []
   return [{ data: historico[0].data, playId: 'inicio', nota: Math.round(inicial(id)), jogou: false }, ...historico]
+}
+
+/**
+ * Quanto cada partida mexeu na forca do jogador (id da partida -> +12/-8). O arredondamento e na nota
+ * acumulada, entao as partidas somam o que o grafico andou.
+ */
+export function forcaNasPartidas(pontos: PontoDeForca[]): Map<string, number> {
+  const out = new Map<string, number>()
+  pontos.forEach((p, i) => {
+    if (i > 0 && p.partida) out.set(p.partida.id, p.nota - pontos[i - 1].nota)
+  })
+  return out
 }
 
 export type NivelDeForca = { de: number; emoji: string; titulo: string }

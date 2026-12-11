@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Nome } from '../components/Nome'
 import PainelDaNoite, { AguardandoInicio, AoVivo } from '../components/PainelDaNoite'
+import PartidasDoPlay from '../components/PartidasDoPlay'
 import { Empty, Modal, shareOrCopy, StatBox, Stepper } from '../components/ui'
 import { calcularForca } from '../lib/forca'
-import { placarDosSets, setsParaVencer, setValido, unidade, vencedor } from '../lib/placar'
+import { placarDosSets, setsParaVencer, setValido, unidade } from '../lib/placar'
 import { previsaoDaNoite } from '../lib/previsao'
 import { rankingDoDia, saldo } from '../lib/ranking'
 import { completarRodizio, confrontosQueFaltam, maxRodadas, mesasAgora, montarPartidas } from '../lib/rodizio'
@@ -218,8 +219,7 @@ function PlayAberto({ play, onToast, onVoltar }: { play: Play; onToast: (m: stri
   const editavel = play.status === 'aberto'
   const mesas = useMemo(() => mesasAgora(partidas, play.mesas), [partidas, play.mesas])
   const feitas = partidas.filter(jogada).sort((a, b) => (b.terminada_em ?? '').localeCompare(a.terminada_em ?? '') || b.ordem - a.ordem)
-  const naMesa = new Set(mesas.map((m) => m.partida?.id))
-  const fila = partidas.filter((p) => !jogada(p) && !p.iniciada_em && !naMesa.has(p.id))
+  const naMesa = useMemo(() => new Set(mesas.flatMap((m) => (m.partida ? [m.partida.id] : []))), [mesas])
   const ranking = useMemo(() => rankingDoDia(dados, play.id), [dados, play.id])
   const un = unidade(play.melhor_de)
   const faltam = confrontosQueFaltam(play.jogador_ids, partidas)
@@ -332,23 +332,6 @@ function PlayAberto({ play, onToast, onVoltar }: { play: Play; onToast: (m: stri
               </div>
             ))}
           </div>
-          {fila.length > 0 && (
-            <>
-              <div className="small" style={{ fontWeight: 800, margin: '16px 0 6px' }}>Na fila ({fila.length})</div>
-              <div className="fila surge-lista">
-                {fila.slice(0, 8).map((p, i) => (
-                  <div key={p.id} className="fila-item">
-                    <span className="fila-pos tabular">{i + 1}</span>
-                    <span className="grow ellipsis">{nome(p.a)} <span className="muted">×</span> {nome(p.b)}</span>
-                  </div>
-                ))}
-                {fila.length > 8 && <div className="tiny muted" style={{ padding: '6px 2px 0' }}>e mais {fila.length - 8}</div>}
-              </div>
-              <p className="tiny muted" style={{ marginBottom: 0 }}>
-                A mesa que vaga puxa a partida de quem está parado há mais tempo, com os dois livres.
-              </p>
-            </>
-          )}
           <div className="play-gestao">
             <span className="play-gestao-rotulo">Arrumar o play</span>
             <button className="btn ghost block" onClick={() => setEntraSai(true)}>🔁 Entra / sai (chegou ou foi embora)</button>
@@ -358,6 +341,8 @@ function PlayAberto({ play, onToast, onVoltar }: { play: Play; onToast: (m: stri
           )}
         </div>
       )}
+
+      <PartidasDoPlay play={play} partidas={partidas} naMesa={naMesa} onCorrigir={setLancando} />
 
       <div className="card">
         <div className="row spread">
@@ -382,28 +367,6 @@ function PlayAberto({ play, onToast, onVoltar }: { play: Play; onToast: (m: stri
         </table>
         <p className="tiny muted" style={{ marginBottom: 0 }}>O dia é por vitórias; o saldo de {un} desempata.</p>
       </div>
-
-      {feitas.length > 0 && (
-        <div className="card">
-          <div className="section-title">✅ Já jogadas</div>
-          <div className="stack" style={{ gap: 6 }}>
-            {feitas.map((p) => {
-              const v = vencedor(p)
-              return (
-                <div key={p.id} className="row small">
-                  <span className="grow">
-                    <span style={{ fontWeight: v === p.a ? 800 : 400 }}>{nome(p.a)}</span>
-                    {' '}<strong className="tabular">{p.placar_a}x{p.placar_b}</strong>{' '}
-                    <span style={{ fontWeight: v === p.b ? 800 : 400 }}>{nome(p.b)}</span>
-                    {p.sets?.length ? <span className="tiny muted"> · {p.sets.map((x) => `${x[0]}-${x[1]}`).join(', ')}</span> : null}
-                  </span>
-                  <button className="btn ghost sm" onClick={() => setLancando(p)}>✏️</button>
-                </div>
-              )
-            })}
-          </div>
-        </div>
-      )}
 
       <div className="row" style={{ gap: 8 }}>
         {play.status === 'aberto' ? (

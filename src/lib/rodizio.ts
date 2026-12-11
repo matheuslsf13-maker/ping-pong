@@ -120,6 +120,26 @@ export function mesasAgora(
   return out
 }
 
+/**
+ * A FILA COMO ELA VAI ACONTECER (a regra do Play de Todas: a lista mostrada e a que acontece). As mesas puxam
+ * pela `proximaPartida` (quem esta parado ha mais tempo), entao a ordem gravada nao e a ordem da noite. Aqui a
+ * noite e simulada: as partidas na mesa (e as ja sugeridas para uma mesa livre) terminam primeiro e cada uma da
+ * fila termina antes de a proxima ser puxada -- com uma mesa, e exatamente o que as mesas vao mostrar.
+ */
+export function filaPrevista(partidas: Partida[], naMesa: Set<string>): Partida[] {
+  let t = 0
+  // o ano 9999 vem depois de qualquer placar de verdade: o que a simulacao termina e sempre o mais recente
+  const terminar = (p: Partida): Partida => ({ ...p, placar_a: 1, placar_b: 0, terminada_em: new Date(Date.UTC(9999, 0, 1, 0, 0, 0, ++t)).toISOString() })
+  let sim = partidas.map((p) => (!jogada(p) && (p.iniciada_em || naMesa.has(p.id)) ? terminar(p) : p))
+  const out: Partida[] = []
+  for (;;) {
+    const prox = proximaPartida(sim, new Set(), descansoDe(sim))
+    if (!prox) return out
+    out.push(partidas.find((p) => p.id === prox.id) as Partida)
+    sim = sim.map((p) => (p.id === prox.id ? terminar(p) : p))
+  }
+}
+
 const parDe = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`)
 
 /** Os confrontos do todos contra todos que ainda nao estao no play. */
