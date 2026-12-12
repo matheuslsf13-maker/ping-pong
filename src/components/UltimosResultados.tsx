@@ -58,7 +58,7 @@ export default function UltimosResultados() {
               <span className="resultado-quando tabular">{quando(p.terminada_em, dataDe.get(p.play_id) ?? '')}</span>
               <span className="grow resultado-nomes">
                 <Nome id={ganhou} className="venceu" /> <strong className="tabular resultado-placar">{pg}x{pp}</strong> <Nome id={perdeu} className="perdeu" />
-                {sets && <span className="resultado-sets tabular">{sets}</span>}
+                {(p.sets?.length ?? 0) > 1 && <span className="resultado-sets tabular">{sets}</span>}
               </span>
             </div>
           )

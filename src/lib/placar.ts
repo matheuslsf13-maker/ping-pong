@@ -55,6 +55,8 @@ export function setValido(a: number, b: number): boolean {
  * que fecham a partida no ultimo set lancado (nem antes, nem com set sobrando).
  */
 export function placarDosSets(sets: [number, number][], melhorDe: number): { a: number; b: number; completo: boolean } {
+  // partida de um set so: o placar e o do set, em pontos (11x7), como o ranking e a forca esperam
+  if (melhorDe === 1) return sets.length ? { a: sets[0][0], b: sets[0][1], completo: sets.length === 1 } : { a: 0, b: 0, completo: false }
   const alvo = setsParaVencer(melhorDe)
   let a = 0
   let b = 0

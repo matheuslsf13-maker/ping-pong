@@ -107,7 +107,7 @@ export default function PartidasDoPlay({ play, partidas, naMesa, onCorrigir }: {
                       <span className={v === p.a ? 'venceu' : 'perdeu'}>{nome(p.a)}</span>
                       <strong className="tabular fila-placar">{p.placar_a}x{p.placar_b}</strong>
                       <span className={v === p.b ? 'venceu' : 'perdeu'}>{nome(p.b)}</span>
-                      {p.sets?.length ? <span className="fila-sets tabular">{p.sets.map((x) => `${x[0]}-${x[1]}`).join(' · ')}</span> : null}
+                      {p.sets && p.sets.length > 1 ? <span className="fila-sets tabular">{p.sets.map((x) => `${x[0]}-${x[1]}`).join(' · ')}</span> : null}
                     </span>
                     <button className="btn ghost sm" onClick={() => onCorrigir(p)} aria-label={`Corrigir ${nome(p.a)} × ${nome(p.b)}`}>✏️</button>
                   </>

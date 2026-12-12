@@ -152,15 +152,22 @@ function CriarPlay({ onToast, onVoltar, onCriou }: { onToast: (m: string) => voi
         <div className="field">
           <span>Partida</span>
           <div className="segmented">
-            {[3, 5, 7].map((n) => (
+            {[1, 3, 5, 7].map((n) => (
               <button key={n} className={melhorDe === n ? 'on' : ''} onClick={() => setMelhorDe(n)}>melhor de {n}</button>
             ))}
           </div>
-          <em className="hint">
-            Sets de 11 pontos (com 2 de vantagem no 10x10), como no ping-pong oficial. Ganha quem fechar{' '}
-            {setsParaVencer(melhorDe)} sets; o placar é lançado em sets ({setsParaVencer(melhorDe)}x0, {setsParaVencer(melhorDe)}x1…).
-            Com muita gente, melhor de 3 deixa a noite mais curta.
-          </em>
+          {melhorDe === 1 ? (
+            <em className="hint">
+              Um set só, de 11 pontos (com 2 de vantagem no 10x10): quem vence o set vence a partida. O placar é lançado em
+              pontos (11x7, 12x10…). É o jeito mais rápido de rodar todo mundo.
+            </em>
+          ) : (
+            <em className="hint">
+              Sets de 11 pontos (com 2 de vantagem no 10x10), como no ping-pong oficial. Ganha quem fechar{' '}
+              {setsParaVencer(melhorDe)} sets; o placar é lançado em sets ({setsParaVencer(melhorDe)}x0, {setsParaVencer(melhorDe)}x1…).
+              Com muita gente, melhor de 3 deixa a noite mais curta.
+            </em>
+          )}
         </div>
       </div>
 
@@ -263,7 +270,7 @@ function PlayAberto({ play, onToast, onVoltar }: { play: Play; onToast: (m: stri
         <div style={{ fontSize: 19, fontWeight: 800, marginTop: 10 }}>{play.titulo}</div>
         <div className="small muted">
           {dataCurta(play.data)} · {plural(play.jogador_ids.length, 'jogador', 'jogadores')} ·{' '}
-          melhor de {play.melhor_de} · sets de {play.pontos_set}
+          melhor de {play.melhor_de} · {play.melhor_de > 1 ? 'sets' : 'set'} de {play.pontos_set}
         </div>
         {editavel ? (
           <PainelDaNoite p={noite} />
@@ -462,7 +469,7 @@ function LancarPlacar({ play, partida, onClose, onSalvar, onDesfazer }: { play: 
   }
 
   return (
-    <Modal title={partida.placar_a !== null ? 'Corrigir placar' : 'Placar set a set'} onClose={onClose}>
+    <Modal title={partida.placar_a !== null ? 'Corrigir placar' : play.melhor_de > 1 ? 'Placar set a set' : 'Placar'} onClose={onClose}>
       <div className="stack">
         <div className="duelo">
           <span className="lado ellipsis">{nome(partida.a)}</span>
@@ -529,7 +536,9 @@ function LancarPlacar({ play, partida, onClose, onSalvar, onDesfazer }: { play: 
           </button>
         ) : (
           <p className="tiny muted" style={{ margin: 0 }}>
-            Melhor de {play.melhor_de}: a partida fecha quando alguém fizer {alvo} sets. Os pontos de cada set entram na força.
+            {play.melhor_de > 1
+              ? `Melhor de ${play.melhor_de}: a partida fecha quando alguém fizer ${alvo} sets. Os pontos de cada set entram na força.`
+              : 'Melhor de 1: quem vence o set vence a partida. Os pontos entram na força.'}
           </p>
         )}
         {jogada(partida) && (

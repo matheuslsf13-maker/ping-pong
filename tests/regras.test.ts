@@ -155,6 +155,9 @@ test('o placar final sai dos sets, e so fecha quando alguem chega nos sets da pa
   assert.deepEqual(placarDosSets([[11, 1], [11, 0], [9, 11], [11, 2]], 5), { a: 3, b: 1, completo: true })
   assert.deepEqual(placarDosSets([[11, 1], [11, 0]], 5), { a: 2, b: 0, completo: false })
   assert.equal(placarDosSets([[11, 1], [11, 0], [11, 2], [11, 3]], 5).completo, false, 'set a mais depois de fechar')
+  // melhor de 1: o placar e o do set, em pontos
+  assert.deepEqual(placarDosSets([[9, 11]], 1), { a: 9, b: 11, completo: true })
+  assert.deepEqual(placarDosSets([], 1), { a: 0, b: 0, completo: false })
 })
 
 test('desempenho: 3x0 apertado vale menos que 3x0 atropelando, e mais que 3x2', () => {
