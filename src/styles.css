@@ -1702,3 +1702,7 @@ label.fase-box input[type='radio'] { margin-top: 3px; flex: none; }
 @media (prefers-reduced-motion: reduce) {
   .regua-bolinha, .campo-busca-caixa, .campo-busca-cancelar, .campo-busca-caixa svg { transition: none; }
 }
+
+/* trocar a partida da mesa (dono, 11/12): a posicao na fila e o aviso de quem jogaria duas seguidas, legivel nos dois temas */
+.duo-row .fila-pos { width: auto; min-width: 30px; padding: 0 6px; border-radius: 99px; }
+.troca-aviso { display: block; width: fit-content; margin-top: 4px; padding: 2px 8px; border-radius: 99px; background: var(--yellow-suave); color: var(--text); font-weight: 700; line-height: 1.35; }

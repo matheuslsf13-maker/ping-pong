@@ -291,3 +291,25 @@ test('grafico partida a partida: cada partida um ponto, e o que elas mexeram som
   assert.equal([...mexeu.values()].reduce((s, v) => s + v, 0), h[h.length - 1].nota - h[0].nota)
   assert.ok((mexeu.get(d.partidas[0].id) as number) > 0 && (mexeu.get(d.partidas[1].id) as number) < 0)
 })
+
+test('trocar partida: a escolhida na mao fica na mesa ate comecar; com alguem dela jogando, nao vale', () => {
+  const ids = ['a', 'b', 'c', 'd', 'e', 'f']
+  const ps = montarPartidas('p', ids, maxRodadas(6))
+  const [m1] = mesasAgora(ps, 1)
+  const outra = ps.find((p) => p.id !== m1.partida!.id)!
+  // trocar = a outra ganha a mesa, sem iniciada_em
+  const trocadas = ps.map((p) => (p.id === outra.id ? { ...p, mesa: 1 } : p))
+  const [depois] = mesasAgora(trocadas, 1)
+  assert.equal(depois.partida!.id, outra.id)
+  assert.equal(depois.emJogo, false)
+  // a de antes volta para a fila, e a escolhida nao aparece nela
+  const fila = filaPrevista(trocadas, new Set([outra.id]))
+  assert.ok(fila.some((p) => p.id === m1.partida!.id))
+  assert.ok(!fila.some((p) => p.id === outra.id))
+  // duas mesas: a escolha da mesa 2 com alguem jogando na mesa 1 e ignorada (a mesa 2 sugere outra)
+  const jogando = ps[0]
+  const presa = ps.find((p) => p.id !== jogando.id && [p.a, p.b].some((id) => id === jogando.a || id === jogando.b))!
+  const duas = ps.map((p) => (p.id === jogando.id ? { ...p, mesa: 1, iniciada_em: '2026-12-11T20:00:00Z' } : p.id === presa.id ? { ...p, mesa: 2 } : p))
+  const [, mesa2] = mesasAgora(duas, 2)
+  assert.notEqual(mesa2.partida?.id, presa.id)
+})

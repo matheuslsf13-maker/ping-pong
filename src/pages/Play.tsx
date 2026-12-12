@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import CampoDeBusca from '../components/CampoDeBusca'
 import { Nome } from '../components/Nome'
 import PainelDaNoite, { AguardandoInicio, AoVivo } from '../components/PainelDaNoite'
 import PartidasDoPlay from '../components/PartidasDoPlay'
@@ -7,9 +8,9 @@ import { calcularForca } from '../lib/forca'
 import { placarDosSets, setsParaVencer, setValido, unidade } from '../lib/placar'
 import { previsaoDaNoite } from '../lib/previsao'
 import { rankingDoDia, saldo } from '../lib/ranking'
-import { completarRodizio, confrontosQueFaltam, maxRodadas, mesasAgora, montarPartidas } from '../lib/rodizio'
+import { completarRodizio, confrontosQueFaltam, descansoDe, filaPrevista, maxRodadas, mesasAgora, montarPartidas } from '../lib/rodizio'
 import { useStore } from '../lib/store'
-import { dataCurta, hojeISO, jogada, plural, uid, type Partida, type Play } from '../lib/tipos'
+import { dataCurta, hojeISO, jogada, normalizar, plural, uid, type Partida, type Play } from '../lib/tipos'
 
 export default function PlayPage({ onToast }: { onToast: (m: string) => void }) {
   const { dados } = useStore()
@@ -214,6 +215,7 @@ function PlayAberto({ play, onToast, onVoltar }: { play: Play; onToast: (m: stri
   const [lancando, setLancando] = useState<Partida | null>(null)
   const [apagando, setApagando] = useState(false)
   const [entraSai, setEntraSai] = useState(false)
+  const [trocando, setTrocando] = useState<{ partida: Partida; mesa: number } | null>(null)
   const forca = useMemo(() => calcularForca(dados), [dados])
   const noite = previsaoDaNoite(play, partidas)
   const editavel = play.status === 'aberto'
@@ -321,7 +323,12 @@ function PlayAberto({ play, onToast, onVoltar }: { play: Play; onToast: (m: stri
                         <button className="btn ghost sm" onClick={() => voltarParaFila(p)} aria-label="Não começou: volta para a fila">↩️</button>
                       </div>
                     ) : (
-                      <button className="btn teal block" onClick={() => iniciar(p, mesa)}>▶️ Partida iniciada</button>
+                      <div className="row" style={{ gap: 8 }}>
+                        <button className="btn teal grow" onClick={() => iniciar(p, mesa)}>▶️ Partida iniciada</button>
+                        {partidas.some((x) => x.id !== p.id && !jogada(x) && !x.iniciada_em) && (
+                          <button className="btn ghost sm" onClick={() => setTrocando({ partida: p, mesa })}>🔀 Trocar</button>
+                        )}
+                      </div>
                     )}
                   </>
                 ) : (
@@ -396,6 +403,21 @@ function PlayAberto({ play, onToast, onVoltar }: { play: Play; onToast: (m: stri
             salvarPartidas([{ ...lancando, placar_a: null, placar_b: null, sets: null, mesa: null, iniciada_em: null, terminada_em: null }], { desfazer: true })
             setLancando(null)
             onToast('Placar desfeito: a partida voltou para a fila ↩️')
+          }}
+        />
+      )}
+      {trocando && (
+        <TrocarPartida
+          atual={trocando.partida}
+          mesa={trocando.mesa}
+          partidas={partidas}
+          mesas={mesas}
+          onClose={() => setTrocando(null)}
+          onTrocar={(nova) => {
+            // a escolhida fica marcada com a mesa (sem comecar); a de antes, se era escolha na mao, volta para a fila
+            salvarPartidas([...(trocando.partida.mesa ? [{ ...trocando.partida, mesa: null }] : []), { ...nova, mesa: trocando.mesa }])
+            setTrocando(null)
+            onToast(`Mesa ${trocando.mesa}: ${nome(nova.a)} × ${nome(nova.b)} 🔀`)
           }}
         />
       )}
@@ -590,6 +612,67 @@ function EntraSai({ play, partidas, onClose, onToast }: { play: Play; partidas: 
           Quem entra enfrenta todos que estão no play, no fim da fila. Quem sai perde só as partidas que ainda não jogou.
         </p>
       </div>
+    </Modal>
+  )
+}
+
+/**
+ * TROCAR A PARTIDA DA MESA (dono, 11/12): antes do "Partida iniciada", escolher outra da fila para adiantar. A
+ * lista vem na ordem em que a mesa ia chamar, com busca pelo nome; quem esta jogando em outra mesa trava a
+ * partida, e quem acabou de jogar ganha o aviso de que jogaria duas seguidas.
+ */
+function TrocarPartida({ atual, mesa, partidas, mesas, onClose, onTrocar }: {
+  atual: Partida
+  mesa: number
+  partidas: Partida[]
+  mesas: ReturnType<typeof mesasAgora>
+  onClose: () => void
+  onTrocar: (p: Partida) => void
+}) {
+  const { dados, nome } = useStore()
+  const [busca, setBusca] = useState('')
+  const naMesa = new Set(mesas.flatMap((m) => (m.partida ? [m.partida.id] : [])))
+  const jogandoNa = new Map(mesas.flatMap((m) => (m.emJogo && m.partida ? [[m.partida.a, m.mesa], [m.partida.b, m.mesa]] as const : [])))
+  const descanso = descansoDe(partidas)
+  const opcoes = [
+    ...mesas.filter((m) => !m.emJogo && m.partida && m.partida.id !== atual.id).map((m) => ({ p: m.partida as Partida, onde: `M${m.mesa}` })),
+    ...filaPrevista(partidas, naMesa).map((p, i) => ({ p, onde: `${i + 1}ª` })),
+  ]
+  const termo = normalizar(busca)
+  const bate = (id: string) => [nome(id), dados.jogadores.find((j) => j.id === id)?.nome ?? ''].some((n) => normalizar(n).includes(termo))
+  const visiveis = termo ? opcoes.filter(({ p }) => bate(p.a) || bate(p.b)) : opcoes
+
+  return (
+    <Modal title={`🔀 Trocar a partida da Mesa ${mesa}`} onClose={onClose}>
+      <p className="tiny muted" style={{ marginTop: 0 }}>
+        Sai {nome(atual.a)} × {nome(atual.b)}, que volta para a fila. Toque na partida que entra no lugar.
+      </p>
+      <CampoDeBusca valor={busca} onMudar={setBusca} placeholder="Procurar pelo nome" />
+      {visiveis.length === 0 ? (
+        <Empty>Nenhuma partida da fila com esse nome.</Empty>
+      ) : (
+        <div className="stack" style={{ marginTop: 10 }}>
+          {visiveis.map(({ p, onde }) => {
+            const presos = [p.a, p.b].filter((id) => jogandoNa.has(id))
+            const seguidas = [p.a, p.b].filter((id) => !jogandoNa.has(id) && descanso.get(id) === 0)
+            return (
+              <button key={p.id} type="button" className="duo-row" disabled={presos.length > 0} onClick={() => onTrocar(p)}>
+                <span className="fila-pos tabular">{onde}</span>
+                <span className="grow" style={{ minWidth: 0 }}>
+                  <span className="fila-nomes">
+                    <span>{nome(p.a)}</span> <span className="muted">×</span> <span>{nome(p.b)}</span>
+                  </span>
+                  {presos.length > 0 ? (
+                    <span className="tiny troca-aviso">⏳ {presos.map((id) => `${nome(id)} está jogando na Mesa ${jogandoNa.get(id)}`).join(', ')}</span>
+                  ) : seguidas.length > 0 && (
+                    <span className="tiny troca-aviso">⚠️ {seguidas.map(nome).join(' e ')} acab{seguidas.length > 1 ? 'aram' : 'ou'} de jogar: jogaria{seguidas.length > 1 ? 'm' : ''} duas seguidas</span>
+                  )}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      )}
     </Modal>
   )
 }

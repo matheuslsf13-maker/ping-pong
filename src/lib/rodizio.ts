@@ -88,7 +88,8 @@ export function proximaPartida(
 }
 
 /**
- * O que cada mesa mostra agora: a partida em andamento nela, ou a sugerida
+ * O que cada mesa mostra agora: a partida em andamento nela, a escolhida na mao
+ * para ela ("Trocar partida": `mesa` preenchida sem `iniciada_em`), ou a sugerida
  * (quem ja esta numa mesa, ou sugerido para uma mesa anterior, nao entra).
  */
 export function mesasAgora(
@@ -99,11 +100,26 @@ export function mesasAgora(
   const ocupados = new Set(emJogo.flatMap((p) => [p.a, p.b]))
   const descanso = descansoDe(partidas)
   const sugeridas = new Set<string>()
+  // as escolhidas na mao vem antes da sugestao de qualquer mesa; com alguem ja jogando, a escolha nao vale
+  const escolhidas = new Map<number, Partida>()
+  for (const p of partidas) {
+    if (jogada(p) || p.iniciada_em || !p.mesa || p.mesa > mesas || escolhidas.has(p.mesa)) continue
+    if (emJogo.some((x) => x.mesa === p.mesa) || ocupados.has(p.a) || ocupados.has(p.b)) continue
+    escolhidas.set(p.mesa, p)
+    sugeridas.add(p.id)
+    ocupados.add(p.a)
+    ocupados.add(p.b)
+  }
   const out: { mesa: number; partida: Partida | null; emJogo: boolean }[] = []
   for (let m = 1; m <= mesas; m++) {
     const atual = emJogo.find((p) => p.mesa === m)
     if (atual) {
       out.push({ mesa: m, partida: atual, emJogo: true })
+      continue
+    }
+    const escolhida = escolhidas.get(m)
+    if (escolhida) {
+      out.push({ mesa: m, partida: escolhida, emJogo: false })
       continue
     }
     const livres = partidas.filter((p) => !sugeridas.has(p.id))
